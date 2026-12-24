@@ -1,0 +1,31 @@
+# Agenda for Home Assistant
+
+Shows appointments, SportCity classes, DoggyDoggy daycare days and NS trips from your own Agenda
+service, in one card. The service tells Home Assistant when something changes; nothing is polled.
+
+## What you get
+
+- A calendar entity for each calendar, with adding, editing and deleting.
+- `sensor.ns_trip_next_*` and `binary_sensor.ns_trip_next_*` for the next train trip,
+  `sensor.sportcity_volgende_les` and `sensor.doggydoggy_volgende_opvangdag`.
+- The event `sportcity_event` for automations. `type` is `booking_added`, `class_canceled`,
+  `class_missing` or `spot_opened`.
+- A message with buttons on your phone when an AI app asks for something that needs your approval.
+  Choose the phones under Configure.
+- The card.
+
+If the service can't be reached, everything keeps showing the last known agenda, also after a
+restart of Home Assistant.
+
+## Install
+
+Add this repository to HACS as an integration and restart Home Assistant. Then add the integration
+Agenda, with the address of your service and the key from `node cli.js key`.
+
+## Card
+
+```yaml
+type: custom:agenda-card
+days: 2          # how many days to show at first, 1 to 7
+calendar: Privé  # chosen first for a new appointment
+```
