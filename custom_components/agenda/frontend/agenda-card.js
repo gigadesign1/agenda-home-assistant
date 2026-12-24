@@ -119,7 +119,8 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .ns .n{font-size:17px}.ns .m{color:#cdd9ef;white-space:normal}
 .ns .s{flex:none;background:var(--ns);color:#003082;border-radius:8px;padding:4px 10px;text-align:center;font-weight:700;font-size:20px;line-height:1.1}.ns .s small{display:block;font-size:13px}
 .ns.late{background:var(--ns);color:#003082}.ns.late .t,.ns.late .n,.ns.late .m{color:#003082}.ns.late .s{background:#003082;color:var(--ns)}
-.ns em{font-style:normal;font-weight:700;background:#db0029;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
+.trip .s{background:#003082;color:var(--ns);border-radius:7px;padding:3px 8px;text-align:center;font-weight:700;font-size:16px;line-height:1.1}.trip .s small{display:block;font-size:12px}
+.ns em,.trip em{font-style:normal;font-weight:700;background:#db0029;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
 .plan{border-top:1px solid var(--li);padding:10px 0 4px}.plan h4{margin:0 16px 4px;font-size:13px;font-weight:500;color:var(--sct)}
 .plan.dogs{padding:12px 16px}
 .dogs button{width:100%;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--dd);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500;color:var(--ddt)}
@@ -448,19 +449,21 @@ class AgendaCard extends HTMLElement {
     const past = isPast(i, now), busy = !past && !i.all_day && Date.parse(i.start) <= now, t = i.trip, c = i.class;
     if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
     const [from, to] = hours(i, day);
-    let title = i.title, text = i.place || "", right = busy ? "nu" : "", gone = false;
+    let title = i.title, text = i.place || "", right = busy ? "nu" : "", gone = false, late = "";
     if (t?.to) {
       title = `Naar ${t.to}`;
       text = `${t.departs} van ${station(t.from)}${t.via?.length ? ` via ${t.via.map(station).join(" en ")}` : ""} · aan ${t.arrives}`;
       if (t.status === "CANCELLED") [right, gone] = [`<span class="bad">Rijdt niet</span>`, true];
-      else if (t.delay > 0) right = `<span class="bad">+${t.delay} min</span>`;
-      else if (t.track && !past) right = `spoor <b>${esc(t.track)}</b>`;
+      else {
+        if (t.delay > 0) late = `<em>+${t.delay} min</em> `;
+        if (t.track && !past) right = `<div class="s"><small>spoor</small>${esc(t.track)}</div>`;
+      }
     }
     if (c) {
       if (c.club) text = [club(c.club), c.room, c.teacher].filter(Boolean).join(" · ");
       if (c.status === "CANCELED") [right, gone] = [`<span class="bad">Geannuleerd</span>`, true];
     }
-    return `<button class="r ${i.type} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic">${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
+    return `<button class="r ${i.type} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic">${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${late}${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
   }
   /** A trip that starts soon, or is under way, as on the platform. */
   _board(i, now) {
