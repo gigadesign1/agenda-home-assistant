@@ -1,0 +1,109 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Agenda service",
+        "description": "Enter the address of your Agenda service and the key you made there with `node cli.js key`.",
+        "data": {
+          "url": "Address",
+          "api_key": "Key"
+        }
+      },
+      "reconfigure": {
+        "title": "Agenda service",
+        "description": "Enter the address of your Agenda service and the key you made there with `node cli.js key`.",
+        "data": {
+          "url": "Address",
+          "api_key": "Key"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New key",
+        "description": "The Agenda service no longer accepts the key.",
+        "data": {
+          "api_key": "Key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The service does not accept this key.",
+      "cannot_connect": "The service can't be reached.",
+      "invalid_url": "Use an address that starts with https://."
+    },
+    "abort": {
+      "reauth_successful": "The settings were saved.",
+      "reconfigure_successful": "The settings were saved."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Approval on your phone",
+        "description": "If an AI app asks for something that needs your approval, these phones get a message with buttons.",
+        "data": {
+          "notify": "Phones"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "departure": {
+        "name": "Departure"
+      },
+      "arrival": {
+        "name": "Arrival"
+      },
+      "departure_station": {
+        "name": "Departure station"
+      },
+      "arrival_station": {
+        "name": "Arrival station"
+      },
+      "departure_track": {
+        "name": "Departure platform"
+      },
+      "departure_delay": {
+        "name": "Departure delay"
+      },
+      "arrival_delay": {
+        "name": "Arrival delay"
+      },
+      "duration": {
+        "name": "Travel time"
+      },
+      "transfers": {
+        "name": "Transfers"
+      },
+      "status": {
+        "name": "Status"
+      },
+      "crowd_forecast": {
+        "name": "Crowd forecast"
+      },
+      "departure_in": {
+        "name": "Departure in"
+      },
+      "price": {
+        "name": "Price"
+      },
+      "summary": {
+        "name": "Trip summary"
+      },
+      "next_class": {
+        "name": "Next class"
+      },
+      "next_day": {
+        "name": "Next daycare day"
+      }
+    },
+    "binary_sensor": {
+      "delayed": {
+        "name": "Delayed"
+      },
+      "disruption": {
+        "name": "Disruption"
+      }
+    }
+  }
+}

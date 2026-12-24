@@ -1,0 +1,109 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Agendaserver",
+        "description": "Vul het adres van je agendaserver in, en de sleutel die je daar hebt gemaakt met `node cli.js key`.",
+        "data": {
+          "url": "Adres",
+          "api_key": "Sleutel"
+        }
+      },
+      "reconfigure": {
+        "title": "Agendaserver",
+        "description": "Vul het adres van je agendaserver in, en de sleutel die je daar hebt gemaakt met `node cli.js key`.",
+        "data": {
+          "url": "Adres",
+          "api_key": "Sleutel"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nieuwe sleutel",
+        "description": "De agendaserver accepteert de sleutel niet meer.",
+        "data": {
+          "api_key": "Sleutel"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "De server accepteert deze sleutel niet.",
+      "cannot_connect": "De server is niet bereikbaar.",
+      "invalid_url": "Gebruik een adres dat begint met https://."
+    },
+    "abort": {
+      "reauth_successful": "De instellingen zijn opgeslagen.",
+      "reconfigure_successful": "De instellingen zijn opgeslagen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Goedkeuren op je telefoon",
+        "description": "Vraagt een AI-app iets waarvoor je goedkeuring nodig is, dan krijgen deze telefoons een bericht met knoppen.",
+        "data": {
+          "notify": "Telefoons"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "departure": {
+        "name": "Vertrek"
+      },
+      "arrival": {
+        "name": "Aankomst"
+      },
+      "departure_station": {
+        "name": "Vertrekstation"
+      },
+      "arrival_station": {
+        "name": "Aankomststation"
+      },
+      "departure_track": {
+        "name": "Vertrekspoor"
+      },
+      "departure_delay": {
+        "name": "Vertrekvertraging"
+      },
+      "arrival_delay": {
+        "name": "Aankomstvertraging"
+      },
+      "duration": {
+        "name": "Reisduur"
+      },
+      "transfers": {
+        "name": "Overstappen"
+      },
+      "status": {
+        "name": "Status"
+      },
+      "crowd_forecast": {
+        "name": "Drukteverwachting"
+      },
+      "departure_in": {
+        "name": "Vertrek over"
+      },
+      "price": {
+        "name": "Prijs"
+      },
+      "summary": {
+        "name": "Reisoverzicht"
+      },
+      "next_class": {
+        "name": "Volgende les"
+      },
+      "next_day": {
+        "name": "Volgende opvangdag"
+      }
+    },
+    "binary_sensor": {
+      "delayed": {
+        "name": "Vertraagd"
+      },
+      "disruption": {
+        "name": "Verstoring"
+      }
+    }
+  }
+}
