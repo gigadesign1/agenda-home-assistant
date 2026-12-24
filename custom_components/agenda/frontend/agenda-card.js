@@ -106,7 +106,8 @@ p{margin:0}
 .top b{flex:1;font-size:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top.sub{padding-left:4px}
 .ib{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--so)}.ib:disabled{opacity:.25}.ib svg{width:22px;height:22px}
-.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 10px 8px}
+.weeks{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}.weeks::-webkit-scrollbar{display:none}
+.week{flex:none;width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:0 10px 8px}
 .week button{height:62px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;color:var(--so);line-height:1.2;border:1.5px solid transparent}
 .week b{font-size:17px;color:var(--tx);font-weight:500;line-height:1.3}
 .week .now b{color:var(--card-background-color,#fff);background:var(--tx);border-radius:10px;padding:0 6px}
@@ -203,7 +204,7 @@ class AgendaCard extends HTMLElement {
     if (first && this.isConnected) this._listen();
   }
   connectedCallback() {
-    this._tick = setInterval(() => ["home", "day"].includes(this._view) && this._draw(), 30000);
+    this._tick = setInterval(() => ["home", "day"].includes(this._view) && this._refresh(), 30000);
     if (this._hass) this._listen();
   }
   disconnectedCallback() {
@@ -247,7 +248,7 @@ class AgendaCard extends HTMLElement {
       for (const key of Object.keys(this._cache)) if (key.startsWith("fitting") || key.startsWith("classes")) this._cache[key].at = 0;
       if (this._view === "home" || this._view === "day") this._need();
     }
-    if (this._view !== "form") this._draw(); // never redraw while someone is typing
+    this._refresh();
   }
   _ws(type, more) { return this._hass.callWS({ type: `agenda/${type}`, ...more }); }
 
@@ -258,24 +259,27 @@ class AgendaCard extends HTMLElement {
     if (!known.busy && (force || !(Date.now() - known.at < FRESH))) {
       known.busy = true;
       this._ws(type, more).then((value) => Object.assign(known, { value, error: null }), (err) => (known.error = err?.message || "Dit is nu niet bereikbaar."))
-        .finally(() => { known.busy = false; known.at = Date.now(); if (this._view !== "form") this._draw(); });
+        .finally(() => { known.busy = false; known.at = Date.now(); this._refresh(); });
     }
     return known;
   }
   get _today() { return local(new Date()).slice(0, 10); }
-  _items() {
-    const base = plus(this._today, this._week * 7);
-    return this._data.until >= plus(base, 7) ? this._data.items : this._weeks?.[this._week] || null;
+  _items(week = this._week) {
+    return this._data.until >= plus(this._today, week * 7 + 7) ? this._data.items : this._weeks?.[week] || null;
   }
-  /** Get a week that lies outside what Home Assistant sent by itself. */
-  async _need() {
-    if (!this._data || this._items() || this._loading === this._week) return;
-    const week = (this._loading = this._week), base = plus(this._today, week * 7);
-    let items = null;
-    try { items = await this._ws("list", { from: base, to: plus(base, 7) }); } catch { this._error = "Deze week kan nu niet worden opgehaald."; }
-    if (this._loading === week) this._loading = null;
-    if (items) (this._weeks ??= {})[week] = items;
-    this._draw();
+  /** Get weeks that lie outside what Home Assistant sent by itself: this one, and the ones beside it for the next swipe. */
+  _need() {
+    if (this._data) for (const week of [this._week, this._week + 1, this._week - 1]) if (week >= 0 && week <= WEEKS_AHEAD && !this._items(week)) this._fetch(week);
+  }
+  async _fetch(week) {
+    const weeks = (this._weeks ??= {}), base = plus(this._today, week * 7);
+    if (week in weeks) return; // on its way
+    weeks[week] = null;
+    try { weeks[week] = await this._ws("list", { from: base, to: plus(base, 7) }); } catch {
+      delete weeks[week];
+      if (week === this._week) this._error = "Deze week kan nu niet worden opgehaald.";
+    }
+    if (weeks === this._weeks) this._refresh();
   }
 
   // --- what a tap does -----------------------------------------------------------------------------
@@ -292,7 +296,7 @@ class AgendaCard extends HTMLElement {
   _say(text, undo) {
     clearTimeout(this._quiet);
     this._told = { text, undo };
-    this._quiet = setTimeout(() => { this._told = null; if (this._view !== "form") this._draw(); }, 12000);
+    this._quiet = setTimeout(() => { this._told = null; this._refresh(); }, 12000);
   }
   /** Send a change; the error text comes from the service. */
   async _send(change, text, then) {
@@ -389,6 +393,38 @@ class AgendaCard extends HTMLElement {
     if (head) box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }
 
+  // --- swiping through the weeks -----------------------------------------------------------------------
+
+  _weekAt(box) { return Math.min(WEEKS_AHEAD, Math.max(0, Math.round(box.scrollLeft / box.clientWidth))); }
+  /** The row of days moves by itself; the title moves along, and the rest follows when it stands still. */
+  _swiped(box) {
+    if (!box.clientWidth) return;
+    this._moving = true;
+    this.shadowRoot.querySelector(".top b").textContent = this._title(this._weekAt(box));
+    this._settle();
+  }
+  _settle() {
+    clearTimeout(this._still);
+    this._still = setTimeout(() => {
+      if (this._touching) return;
+      this._moving = false;
+      const box = this.shadowRoot.querySelector(".weeks"), week = box?.clientWidth ? this._weekAt(box) : this._week;
+      if (week !== this._week) this._turnTo(week - this._week);
+      else if (this._late) this._draw();
+    }, 140);
+  }
+  /** Put the row of days at the current week. */
+  _align() {
+    const box = this.shadowRoot.querySelector(".weeks");
+    if (box) box.scrollLeft = this._week * box.clientWidth;
+  }
+  /** Draw news, but not under a finger: a new row of days would stop the swipe. */
+  _refresh() {
+    if (this._view === "form") return;
+    if (this._moving || this._touching) this._late = true;
+    else this._draw();
+  }
+
   // --- drawing -----------------------------------------------------------------------------------------
 
   _draw() {
@@ -399,16 +435,23 @@ class AgendaCard extends HTMLElement {
         const b = e.target.closest("[data-a]");
         if (b && !b.disabled) this._act(b.dataset.a, b.dataset.k);
       });
+      const on = (names, what) => names.forEach((name) => this.shadowRoot.addEventListener(name, (e) => e.target.closest?.(".weeks") && what(e.target.closest(".weeks")), { capture: true, passive: true }));
+      on(["scroll"], (box) => this._swiped(box));
+      on(["touchstart"], () => { this._touching = true; });
+      on(["touchend", "touchcancel"], () => { this._touching = false; this._settle(); });
+      new ResizeObserver(() => this._moving || this._touching || this._align()).observe(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.addEventListener("submit", (e) => { e.preventDefault(); this._save(); });
       this.shadowRoot.addEventListener("change", (e) => this._view === "form" && this._changed(e.target));
     }
     const card = this.shadowRoot.querySelector("ha-card");
     const at = this.shadowRoot.activeElement?.dataset, scroll = [...card.querySelectorAll(".bar,.list")].map((e) => [e.scrollLeft, e.scrollTop]);
+    this._moving = this._late = false;
     const same = this._drawn === this._view;
     this._drawn = this._view;
     this._gyms = {};
     card.innerHTML = this._data ? this._banner() + this[`_${this._view}View`]() : `<div class="wait">${this._missing ? "De agenda is nu niet beschikbaar in Home Assistant." : "Agenda ophalen…"}</div>`;
     if (same) [...card.querySelectorAll(".bar,.list")].forEach((e, i) => { if (scroll[i]) [e.scrollLeft, e.scrollTop] = scroll[i]; });
+    this._align();
     if (at?.a) [...card.querySelectorAll(`[data-a="${at.a}"]`)].find((e) => e.dataset.k === at.k)?.focus({ preventScroll: true });
   }
 
@@ -432,19 +475,24 @@ class AgendaCard extends HTMLElement {
     const color = this._data.calendars.find((c) => c.name === name)?.color;
     return /^#[0-9a-f]{6}$/i.test(color || "") ? color : null;
   }
-  _strip() {
-    const base = plus(this._today, this._week * 7), items = this._items() || [];
-    const days = [0, 1, 2, 3, 4, 5, 6].map((n) => {
+  _title(week) {
+    const base = plus(this._today, week * 7), p = parts(base), q = parts(plus(base, 6));
+    return p.m === q.m ? `${cap(MONTHS[p.m])} ${p.y}` : `${cap(MONTHS[p.m])} en ${MONTHS[q.m]} ${q.y}`;
+  }
+  _weekRow(week) {
+    const base = plus(this._today, week * 7), items = this._items(week) || [], away = week === this._week ? "" : ` tabindex="-1"`;
+    return [0, 1, 2, 3, 4, 5, 6].map((n) => {
       const day = plus(base, n), p = parts(day), on = items.filter((i) => isOn(i, day));
       const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k));
       const colors = new Set(on.filter((i) => i.type === "appointment").map((i) => this._color(i.calendar)));
       const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => `<u${c ? ` style="background:${c}"` : ""}></u>`)].slice(0, 5);
       const says = [longDay(day), dog && "opvang", kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
-      return `<button data-a="day" data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dots.join("")}</i></button>`;
-    });
-    const p = parts(base), q = parts(plus(base, 6));
-    const title = p.m === q.m ? `${cap(MONTHS[p.m])} ${p.y}` : `${cap(MONTHS[p.m])} en ${MONTHS[q.m]} ${q.y}`;
-    return `<div class="top"><b>${title}</b><button class="ib" data-a="prev" aria-label="Vorige week" ${off(!this._week)}>${ICON.back}</button><button class="ib" data-a="next" aria-label="Volgende week" ${off(this._week >= WEEKS_AHEAD)}>${ICON.next}</button>${this._data.live ? `<button class="ib" data-a="add" aria-label="Afspraak toevoegen" title="Afspraak toevoegen">${ICON.plus}</button>` : ""}</div><div class="week">${days.join("")}</div>`;
+      return `<button data-a="day"${away} data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dots.join("")}</i></button>`;
+    }).join("");
+  }
+  _strip() {
+    const rows = Array.from({ length: WEEKS_AHEAD + 1 }, (_, week) => `<div class="week">${this._weekRow(week)}</div>`);
+    return `<div class="top"><b>${this._title(this._week)}</b><button class="ib" data-a="prev" aria-label="Vorige week" ${off(!this._week)}>${ICON.back}</button><button class="ib" data-a="next" aria-label="Volgende week" ${off(this._week >= WEEKS_AHEAD)}>${ICON.next}</button>${this._data.live ? `<button class="ib" data-a="add" aria-label="Afspraak toevoegen" title="Afspraak toevoegen">${ICON.plus}</button>` : ""}</div><div class="weeks">${rows.join("")}</div>`;
   }
   _homeView() {
     const items = this._items(), base = plus(this._today, this._week * 7);
