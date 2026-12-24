@@ -145,6 +145,7 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .b .go{background:var(--dd);color:#06252a;font-weight:700}.b .del{background:#c62839;color:#fff;font-weight:700}.b button:disabled{opacity:.4}
 .b .hint{background:none;min-height:0;padding:0;text-align:left;place-items:start;font-weight:400;color:var(--so)}
 .b.col{flex-direction:column}
+.links{display:flex;justify-content:space-between}
 .link{min-height:44px;padding:0 16px;font-size:14px;font-weight:500;color:var(--sct)}
 .msg{font-size:14px;margin:0 0 10px}.msg.err{color:var(--red);margin:10px 0 0}
 .foot{border-top:1px solid var(--li);padding:8px 16px 10px;font-size:13px;color:var(--so)}
@@ -245,7 +246,7 @@ class AgendaCard extends HTMLElement {
     if (data.ready) {
       this._data = data;
       this._weeks = {}; // other weeks may have changed too
-      for (const key of Object.keys(this._cache)) if (key.startsWith("fitting") || key.startsWith("classes")) this._cache[key].at = 0;
+      for (const key of Object.keys(this._cache)) if (/^(fitting|day_classes|classes)/.test(key)) this._cache[key].at = 0;
       if (this._view === "home" || this._view === "day") this._need();
     }
     this._refresh();
@@ -335,6 +336,7 @@ class AgendaCard extends HTMLElement {
       undo: () => this._send({ kind: "undo", change: this._told.undo }, "Ongedaan gemaakt."),
       yes: () => this._decide(key, true),
       no: () => this._decide(key, false),
+      more: () => { this._more = this._more === key ? null : key; this._draw(); },
       classes: () => this._show("classes", { _club: null, _day: this._open && this._open < plus(this._today, CLASS_DAYS) ? this._open : this._today }),
       club: () => { this._club = key || null; this._draw(); },
       cday: () => { if (this._club) { this._day = key; this._draw(); } else this._jump(key); },
@@ -552,13 +554,16 @@ class AgendaCard extends HTMLElement {
     if (day < this._today) return "";
     let out = "";
     if (this._data.sources.classes) {
-      let rows = "";
+      let rows = "", more = "";
       if (day < plus(this._today, CLASS_DAYS)) {
-        const { value, error } = this._ask("fitting", { from: day, to: day });
+        const { value, error } = this._ask("day_classes", { day });
         const fit = (value || []).filter((c) => Date.parse(c.start) > Date.now());
-        rows = value ? fit.slice(0, 3).map((c) => this._fit(c)).join("") || `<div class="none">Geen vrije lessen die passen</div>` : `<div class="none">${error ? esc(error) : "Lessen zoeken…"}</div>`;
+        const best = fit.filter((c) => c.best !== false), open = this._more === day, rest = fit.length - best.length;
+        const none = rest ? "Geen van de lessen die je meestal doet" : "Geen vrije lessen die passen";
+        rows = value ? (open ? fit : best).map((c) => this._fit(c)).join("") || `<div class="none">${none}</div>` : `<div class="none">${error ? esc(error) : "Lessen zoeken…"}</div>`;
+        if (rest) more = `<button class="link" data-a="more" data-k="${day}" aria-expanded="${open}">${open ? "Toon minder" : `Toon meer (${rest})`}</button>`;
       } else rows = `<div class="none">Het rooster is nog niet bekend</div>`;
-      out += `<div class="plan"><h4>Lessen die nog passen</h4>${rows}<button class="link" data-a="classes">Alle lessen</button></div>`;
+      out += `<div class="plan"><h4>Lessen die nog passen</h4>${rows}<div class="links">${more}<button class="link" data-a="classes">Rooster per club</button></div></div>`;
     }
     if (this._data.daycare) out += `<div class="plan dogs">${this._dogButton(day)}</div>`;
     return out;
