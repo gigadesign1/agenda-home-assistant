@@ -121,7 +121,9 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .ns.late{background:var(--ns);color:#003082}.ns.late .t,.ns.late .n,.ns.late .m{color:#003082}.ns.late .s{background:#003082;color:var(--ns)}
 .ns em{font-style:normal;font-weight:700;background:#db0029;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
 .plan{border-top:1px solid var(--li);padding:10px 0 4px}.plan h4{margin:0 16px 4px;font-size:13px;font-weight:500;color:var(--sct)}
-.plan.dogs{padding:10px 16px 12px}.plan.dogs h4{margin:0 0 6px;color:var(--ddt)}
+.plan.dogs{padding:12px 16px}
+.dogs button{width:100%;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--dd);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500;color:var(--ddt)}
+.dogs svg{width:18px;height:18px;flex:none}.dogs .on{background:#0a8594;border-color:#0a8594;color:#fff;font-weight:700}
 .b{display:flex;gap:8px}.b>*{flex:1;min-height:44px;border-radius:22px;background:var(--fill);font-size:14px;font-weight:500;padding:0 10px;text-align:center;color:inherit;text-decoration:none;display:grid;place-items:center}
 .b .go{background:var(--dd);color:#06252a;font-weight:700}.b .del{background:#c62839;color:#fff;font-weight:700}.b button:disabled{opacity:.4}
 .b.col{flex-direction:column}
@@ -157,7 +159,7 @@ select option{color:#111;background:#fff}
 .d.no{background:none;opacity:.45}.d.full{background:repeating-linear-gradient(135deg,rgba(127,127,127,.18) 0 5px,rgba(127,127,127,.07) 5px 10px);opacity:.65}
 .d.booked{background:#0a8594;color:#fff;font-weight:700}.d.booked:disabled,.d.requested:disabled{opacity:.6}
 .d.requested{border:1.5px dashed var(--dd);background:none;font-weight:700}
-.d.add{background:#ffd166;color:#1b1b1b;font-weight:700}.d.off{background:none;border-color:#f2685a;color:var(--red);font-weight:700}.d.off b{text-decoration:line-through}.d b{font-weight:inherit}
+.d.add{background:#ffd166;color:#1b1b1b;font-weight:700}.d.off{background:none;border-color:#f2685a;color:var(--red);font-weight:700}.d.off b{text-decoration:line-through}.d b{font-weight:inherit}.d.at{outline:2px solid var(--tx);outline-offset:1px}
 .act{border-top:1px solid var(--li);padding:10px 16px 14px;font-size:14px}.act p{margin:0 0 10px}
 .chg{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:16px}.chg i{font-style:normal;width:64px;flex:none;text-align:center;border-radius:8px;font-size:13px;padding:3px 0;font-weight:700}
 .chg .a{background:#ffd166;color:#1b1b1b}.chg .o{box-shadow:inset 0 0 0 1.5px #f2685a;color:var(--red)}
@@ -315,7 +317,6 @@ class AgendaCard extends HTMLElement {
       club: () => { this._club = key || null; this._draw(); },
       cday: () => { if (this._club) { this._day = key; this._draw(); } else this._jump(key); },
       watch: () => this._watch(this._gyms[key]),
-      dog: () => this._send({ kind: "daycare", [key]: [this._open], [key === "add" ? "remove" : "add"]: [] }, key === "add" ? "De dag is aangevraagd." : "De dag is afgezegd.", () => (this._step = null)),
       month: () => this._show("month", { _month: (this._open || plus(this._today, 2)).slice(0, 7), _add: new Set(), _del: new Set() }),
       mprev: () => this._show("month", { _month: plus(`${this._month}-01`, -1).slice(0, 7) }),
       mnext: () => this._show("month", { _month: plus(`${this._month}-01`, 32).slice(0, 7) }),
@@ -439,7 +440,7 @@ class AgendaCard extends HTMLElement {
     const dog = on.find((i) => i.type === "daycare");
     const shown = on.filter((i) => i.type !== "daycare" && (all || !isPast(i, now)));
     const pets = (dog?.daycare.pets || this._data.daycare?.pets || []).join(" en ");
-    const pill = dog ? `<span class="pill ${dog.daycare.requested ? "ask" : ""}">${PAW}${esc(`${pets} opvang`.trim())}${dog.daycare.requested ? " · wacht" : ""}</span>` : "";
+    const pill = dog && (!all || day < this._today) ? `<span class="pill ${dog.daycare.requested ? "ask" : ""}">${PAW}${esc(`${pets} opvang`.trim())}${dog.daycare.requested ? " · wacht" : ""}</span>` : "";
     const none = today && on.some((i) => i.type !== "daycare") ? "Niets meer vandaag" : "Geen afspraken";
     return `<div class="day"><h3>${dayName(day, this._today)}${pill}</h3>${shown.map((i) => this._row(i, day, now)).join("") || `<div class="none">${none}</div>`}</div>`;
   }
@@ -483,7 +484,7 @@ class AgendaCard extends HTMLElement {
       } else rows = `<div class="none">Het rooster is nog niet bekend</div>`;
       out += `<div class="plan"><h4>Lessen die nog passen</h4>${rows}<button class="link" data-a="classes">Alle lessen</button></div>`;
     }
-    if (this._data.daycare) out += `<div class="plan dogs"><h4>Opvang ${esc(this._data.daycare.pets.join(" en "))}</h4>${this._dogDay(day)}</div>`;
+    if (this._data.daycare) out += `<div class="plan dogs">${this._dogButton(day)}</div>`;
     return out;
   }
   _fit(c) {
@@ -492,20 +493,11 @@ class AgendaCard extends HTMLElement {
     const text = c.clubs.length === 1 ? [club(c.clubs[0].name), c.clubs[0].room, c.clubs[0].teacher].filter(Boolean).join(" · ") : c.clubs.map((v) => club(v.name)).join(" of ");
     return `<button class="r fit" data-a="gym" data-k="${key}"><time>${clock(c.start)}<span>${clock(c.end)}</span></time><div class="ic">${ICON.class}</div><div class="x"><div class="n">${esc(c.name)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(c)}</div></button>`;
   }
-  _dogDay(day) {
-    const { value, error } = this._ask("month", { month: day.slice(0, 7) });
-    const whole = `<button data-a="month">Hele maand</button>`, err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    if (!value) return `<p class="msg">${error ? esc(error) : "Opvang ophalen…"}</p>`;
-    const d = value.days.find((x) => x.day === day), booked = ["booked", "requested"].includes(d?.state);
-    if (this._step === "dog") {
-      return `<p class="msg">${booked ? "Opvang afzeggen" : "Opvang aanvragen"} voor ${longDay(day)}?${booked ? "" : " De opvang moet de dag nog bevestigen."}</p><div class="b"><button data-a="nostep" ${off(this._busy)}>Terug</button><button class="go" data-a="dog" data-k="${booked ? "remove" : "add"}" ${off(this._busy)}>${this._busy ? "Versturen…" : "Versturen"}</button></div>`;
-    }
-    const text = value.order_id === null && d?.state === "free" ? "Voor deze maand is nog niets geboekt. Boek de eerste dagen in DoggyDoggy."
-      : { booked: "Opvang is geboekt.", requested: "Aangevraagd, wacht op bevestiging.", full: "De opvang is vol.", closed: "De opvang is dan dicht.", free: "Nog geen opvang op deze dag." }[d?.state] || "";
-    const item = booked ? this._items()?.find((i) => i.type === "daycare" && isOn(i, day)) : null, how = item?.daycare?.pickup === undefined ? "" : item.daycare.pickup && item.daycare.dropoff ? " WHO wordt opgehaald en teruggebracht." : item.daycare.pickup ? " WHO wordt opgehaald." : item.daycare.dropoff ? " WHO wordt teruggebracht." : " Zelf brengen en halen.";
-    const late = d && !d.can && value.order_id !== null && ["booked", "requested", "free"].includes(d.state) ? " Wijzigen kan niet meer." : "";
-    const can = d?.can && value.order_id !== null && this._data.live;
-    return `<p class="msg">${text}${esc(how.replace("WHO", item?.daycare.pets?.join(" en ") || "De hond"))}${late}</p><div class="b">${can ? `<button data-a="step" data-k="dog">${booked ? "Afzeggen" : "Aanvragen"}</button>` : ""}${whole}</div>${err}`;
+  /** Filled: daycare on this day. Tapping always opens the month. */
+  _dogButton(day) {
+    const dog = this._items()?.find((i) => i.type === "daycare" && isOn(i, day)), waits = dog?.daycare.requested;
+    const name = `Dagopvang ${(dog?.daycare.pets || this._data.daycare.pets).join(" en ")}`.trim();
+    return `<button data-a="month" class="${dog ? "on" : ""}" aria-label="${esc(name)}, ${waits ? "aangevraagd" : dog ? "geboekt" : "niet geboekt"}. Open de kalender">${PAW}${esc(name)}${waits ? " · wacht" : ""}</button>`;
   }
 
   // --- one item --------------------------------------------------------------------------------------------
@@ -695,12 +687,13 @@ class AgendaCard extends HTMLElement {
       <div class="act">${note}<p>${text}</p>${changes ? `<div class="b"><button data-a="wipe">Wissen</button><button class="go" data-a="check">Controleren</button></div>` : ""}</div>`;
   }
   _cell(d, may) {
+    const open = d.day === this._open ? " at" : "";
     let cls = d.state, text = { booked: "opvang", requested: "wacht", full: "vol" }[d.state] || "";
     if (d.state === "closed") { cls = "no"; text = d.name && d.name.length < 9 ? d.name : "dicht"; }
     if (d.state === "free" && !d.can) cls = "no";
     if (this._add.has(d.day)) { cls = "add"; text = "erbij"; }
     if (this._del.has(d.day)) { cls = "off"; text = "eraf"; }
-    return `<button class="d ${cls}" data-a="dday" data-k="${d.day}" ${off(!d.can || !may)} aria-label="${esc(longDay(d.day) + (text ? `, ${d.name || text}` : ""))}"><b>${parts(d.day).d}</b>${text ? `<i>${esc(text)}</i>` : ""}</button>`;
+    return `<button class="d ${cls}${open}" data-a="dday" data-k="${d.day}" ${off(!d.can || !may)} aria-label="${esc(longDay(d.day) + (text ? `, ${d.name || text}` : ""))}"><b>${parts(d.day).d}</b>${text ? `<i>${esc(text)}</i>` : ""}</button>`;
   }
   _checkView() {
     const row = (day, cls, text) => `<div class="chg"><i class="${cls}">${text}</i>${cap(longDay(day))}</div>`, no = off(this._busy);
