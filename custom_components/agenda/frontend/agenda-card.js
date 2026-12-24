@@ -502,9 +502,10 @@ class AgendaCard extends HTMLElement {
     }
     const text = value.order_id === null && d?.state === "free" ? "Voor deze maand is nog niets geboekt. Boek de eerste dagen in DoggyDoggy."
       : { booked: "Opvang is geboekt.", requested: "Aangevraagd, wacht op bevestiging.", full: "De opvang is vol.", closed: "De opvang is dan dicht.", free: "Nog geen opvang op deze dag." }[d?.state] || "";
+    const item = booked && this._items()?.find((i) => i.type === "daycare" && isOn(i, day)), how = item?.daycare.pickup === undefined ? "" : item.daycare.pickup && item.daycare.dropoff ? " WHO wordt opgehaald en teruggebracht." : item.daycare.pickup ? " WHO wordt opgehaald." : item.daycare.dropoff ? " WHO wordt teruggebracht." : " Zelf brengen en halen.";
     const late = d && !d.can && value.order_id !== null && ["booked", "requested", "free"].includes(d.state) ? " Wijzigen kan niet meer." : "";
     const can = d?.can && value.order_id !== null && this._data.live;
-    return `<p class="msg">${text}${late}</p><div class="b">${can ? `<button data-a="step" data-k="dog">${booked ? "Afzeggen" : "Aanvragen"}</button>` : ""}${whole}</div>${err}`;
+    return `<p class="msg">${text}${esc(how.replace("WHO", item?.daycare.pets?.join(" en ") || "De hond"))}${late}</p><div class="b">${can ? `<button data-a="step" data-k="dog">${booked ? "Afzeggen" : "Aanvragen"}</button>` : ""}${whole}</div>${err}`;
   }
 
   // --- one item --------------------------------------------------------------------------------------------
@@ -517,13 +518,13 @@ class AgendaCard extends HTMLElement {
     const kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
     let body = "", links = "";
     if (c) {
-      body = kv("Club", c.club) + kv("Zaal", c.room) + kv("Docent", c.teacher) + (c.status === "CANCELED" ? `<p class="msg bad">SportCity heeft deze les geannuleerd.</p>` : "");
+      body = kv("Club", c.club) + kv("Zaal", c.room) + kv("Docent", c.teacher) + (c.spots != null && !isPast(i, Date.now()) ? kv("Vrije plekken", c.capacity ? `${c.spots} van ${c.capacity}` : c.spots) : "") + (c.club ? "" : kv("Plaats", i.place)) + (c.status === "CANCELED" ? `<p class="msg bad">SportCity heeft deze les geannuleerd.</p>` : "");
       links = `<a href="sc://lesson/${esc(c.id)}">Openen in SportCity</a>`;
     } else if (t?.to) {
       body = this._legs(i);
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Openen bij NS</a>`;
     } else {
-      body = kv("Plaats", i.place) + kv("Notities", i.notes);
+      body = kv("Plaats", i.place) + kv("Notities", i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
@@ -542,7 +543,7 @@ class AgendaCard extends HTMLElement {
     return `<p class="msg">${text}</p><div class="b"><button data-a="nostep" ${no}>Terug</button>${one}${i.series ? `<button class="del" data-a="remove" data-k="all" ${no}>Hele reeks</button>` : ""}</div>`;
   }
   _legs(i) {
-    const t = i.trip, whole = this._data.trip?.share_url === i.url ? this._data.trip : null;
+    const t = i.trip, whole = t.details;
     const row = (time, text, small) => `<div class="leg"><time>${esc(time)}</time><p>${esc(text)}<small>${small}</small></p></div>`;
     const track = (n) => (n ? ` · spoor ${esc(n)}` : ""), late = (n) => (n > 0 ? ` · <span class="bad">+${n} min</span>` : "");
     if (!whole) return `<div class="legs">${row(t.departs, t.from, `Vertrek${track(t.track)}${late(t.delay)}`)}${row(t.arrives, t.to, `Aankomst${track(t.arrival_track)}${late(t.arrival_delay)}`)}</div>`;
