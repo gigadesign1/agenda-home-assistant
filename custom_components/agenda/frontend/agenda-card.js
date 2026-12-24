@@ -502,7 +502,7 @@ class AgendaCard extends HTMLElement {
     }
     const text = value.order_id === null && d?.state === "free" ? "Voor deze maand is nog niets geboekt. Boek de eerste dagen in DoggyDoggy."
       : { booked: "Opvang is geboekt.", requested: "Aangevraagd, wacht op bevestiging.", full: "De opvang is vol.", closed: "De opvang is dan dicht.", free: "Nog geen opvang op deze dag." }[d?.state] || "";
-    const item = booked && this._items()?.find((i) => i.type === "daycare" && isOn(i, day)), how = item?.daycare.pickup === undefined ? "" : item.daycare.pickup && item.daycare.dropoff ? " WHO wordt opgehaald en teruggebracht." : item.daycare.pickup ? " WHO wordt opgehaald." : item.daycare.dropoff ? " WHO wordt teruggebracht." : " Zelf brengen en halen.";
+    const item = booked ? this._items()?.find((i) => i.type === "daycare" && isOn(i, day)) : null, how = item?.daycare?.pickup === undefined ? "" : item.daycare.pickup && item.daycare.dropoff ? " WHO wordt opgehaald en teruggebracht." : item.daycare.pickup ? " WHO wordt opgehaald." : item.daycare.dropoff ? " WHO wordt teruggebracht." : " Zelf brengen en halen.";
     const late = d && !d.can && value.order_id !== null && ["booked", "requested", "free"].includes(d.state) ? " Wijzigen kan niet meer." : "";
     const can = d?.can && value.order_id !== null && this._data.live;
     return `<p class="msg">${text}${esc(how.replace("WHO", item?.daycare.pets?.join(" en ") || "De hond"))}${late}</p><div class="b">${can ? `<button data-a="step" data-k="dog">${booked ? "Afzeggen" : "Aanvragen"}</button>` : ""}${whole}</div>${err}`;
