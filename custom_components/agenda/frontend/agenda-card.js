@@ -64,6 +64,12 @@ export function daycareSummary(add, remove) {
   return [remove.length && `${count(remove.length)} eraf`, add.length && `${count(add.length)} erbij`].filter(Boolean).join(", ");
 }
 
+/** Black or white, whichever reads best on this color. */
+export function inkOn(color) {
+  const [red, green, blue] = [1, 3, 5].map((n) => (parseInt(color.slice(n, n + 2), 16) / 255) ** 2.2);
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.36 ? "#1b1b1b" : "#fff";
+}
+
 // --- drawings ---------------------------------------------------------------------------------------
 const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -134,6 +140,7 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .ask-ai{padding:12px 16px;background:rgba(247,181,44,.16);border-bottom:1px solid var(--li)}.ask-ai small{font-size:13px;color:var(--so);display:block}.ask-ai p{font-size:15px;font-weight:500;margin-bottom:10px}
 .done{display:flex;align-items:center;gap:8px;padding:2px 8px 2px 16px;font-size:14px;background:var(--fill)}.done span{flex:1;padding:10px 0}.done button{min-height:44px;padding:0 10px;font-weight:700;color:var(--ddt)}
 .pad{padding:2px 16px 14px}.pad h3{margin:0 0 2px;font-size:20px;font-weight:500;overflow-wrap:anywhere}.pad .m{font-size:14px;margin-bottom:10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 .kv{font-size:15px;margin:0 0 10px;white-space:pre-line;overflow-wrap:anywhere}.kv small{display:block;font-size:13px;color:var(--so)}
 .leg{display:flex;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid var(--li)}.leg time{font-weight:500;width:44px;flex:none}.leg p{flex:1}.leg small{color:var(--so);font-size:13px;display:block}
 .legs{margin:0 0 12px}
@@ -410,13 +417,20 @@ class AgendaCard extends HTMLElement {
       : !live ? "Alleen lezen: wijzigen staat nog uit." : "";
     return text && `<div class="foot">${text}</div>`;
   }
+  /** The color that this calendar has in iCloud. */
+  _color(name) {
+    const color = this._data.calendars.find((c) => c.name === name)?.color;
+    return /^#[0-9a-f]{6}$/i.test(color || "") ? color : null;
+  }
   _strip() {
     const base = plus(this._today, this._week * 7), items = this._items() || [];
     const days = [0, 1, 2, 3, 4, 5, 6].map((n) => {
       const day = plus(base, n), p = parts(day), on = items.filter((i) => isOn(i, day));
       const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k));
+      const colors = new Set(on.filter((i) => i.type === "appointment").map((i) => this._color(i.calendar)));
+      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => `<u${c ? ` style="background:${c}"` : ""}></u>`)].slice(0, 5);
       const says = [longDay(day), dog && "opvang", kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
-      return `<button data-a="day" data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${kinds.map((k) => `<u class="${k}"></u>`).join("")}</i></button>`;
+      return `<button data-a="day" data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dots.join("")}</i></button>`;
     });
     const p = parts(base), q = parts(plus(base, 6));
     const title = p.m === q.m ? `${cap(MONTHS[p.m])} ${p.y}` : `${cap(MONTHS[p.m])} en ${MONTHS[q.m]} ${q.y}`;
@@ -463,7 +477,8 @@ class AgendaCard extends HTMLElement {
       if (c.club) text = [club(c.club), c.room, c.teacher].filter(Boolean).join(" · ");
       if (c.status === "CANCELED") [right, gone] = [`<span class="bad">Geannuleerd</span>`, true];
     }
-    return `<button class="r ${i.type} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic">${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${late}${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
+    const color = i.type === "appointment" && this._color(i.calendar), paint = color ? ` style="background:${color};color:${inkOn(color)}"` : "";
+    return `<button class="r ${i.type} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic"${paint}>${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${late}${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
   }
   /** A trip that starts soon, or is under way, as on the platform. */
   _board(i, now) {
@@ -523,7 +538,7 @@ class AgendaCard extends HTMLElement {
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    return `${this._head(names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.title)}</h3><p class="m">${when(i)} · ${esc(i.calendar)}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
+    return `${this._head(names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.title)}</h3><p class="m">${when(i)} · ${this._color(i.calendar) ? `<span class="dot" style="background:${this._color(i.calendar)}"></span>` : ""}${esc(i.calendar)}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
   }
   _buttons(i, links) {
     const live = this._data.live;
