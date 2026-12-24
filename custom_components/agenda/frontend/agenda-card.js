@@ -70,11 +70,14 @@ export function inkOn(color) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.36 ? "#1b1b1b" : "#fff";
 }
 
-/** A link to a class in the SportCity app, which exists for phones only. In the Home Assistant app
+/** A link into the SportCity app, which exists for phones only. The app opens a class only when you
+ * have booked it, so for other classes the link goes to its booking page. In the Home Assistant app
  * another app opens only from a link with a new window. */
-const inSportCity = (id, text) =>
-  navigator.maxTouchPoints ? `<a href="sc://lesson/${esc(id)}" target="_blank" rel="noopener noreferrer">${text} in SportCity</a>`
+const inSportCity = (id, booked) => {
+  const text = booked ? "Openen" : "Boeken", page = booked ? `/bookings/${esc(id)}` : "";
+  return navigator.maxTouchPoints ? `<a href="https://app.sportcity.nl/link/book${page}" target="_blank" rel="noopener noreferrer">${text} in SportCity</a>`
     : `<p class="hint">${text} kan in de SportCity-app op je telefoon.</p>`;
+};
 
 // --- drawings ---------------------------------------------------------------------------------------
 const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -536,7 +539,7 @@ class AgendaCard extends HTMLElement {
     let body = "", links = "";
     if (c) {
       body = kv("Club", c.club) + kv("Zaal", c.room) + kv("Docent", c.teacher) + (c.spots != null && !isPast(i, Date.now()) ? kv("Vrije plekken", c.capacity ? `${c.spots} van ${c.capacity}` : c.spots) : "") + (c.club ? "" : kv("Plaats", i.place)) + (c.status === "CANCELED" ? `<p class="msg bad">SportCity heeft deze les geannuleerd.</p>` : "");
-      links = inSportCity(c.id, "Openen");
+      links = inSportCity(c.id, true);
     } else if (t?.to) {
       body = this._legs(i);
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Openen bij NS</a>`;
@@ -687,7 +690,7 @@ class AgendaCard extends HTMLElement {
   }
   _gymView() {
     const c = this._gym;
-    const each = c.clubs.map((v) => `<div class="kv"><small>${esc(v.name)}</small>${esc([v.room, v.teacher, spotsText({ status: c.status, spots: v.spots })].filter(Boolean).join(" · "))}</div><div class="b" style="margin-bottom:12px">${inSportCity(v.id, c.booked ? "Openen" : "Boeken")}</div>`);
+    const each = c.clubs.map((v) => `<div class="kv"><small>${esc(v.name)}</small>${esc([v.room, v.teacher, spotsText({ status: c.status, spots: v.spots })].filter(Boolean).join(" · "))}</div><div class="b" style="margin-bottom:12px">${inSportCity(v.id, c.booked)}</div>`);
     return `${this._head("Les")}<div class="pad"><h3>${esc(c.name)}</h3><p class="m">${when({ ...c, all_day: false })}</p>${c.clash && !c.booked ? `<p class="msg">Valt samen met ${esc(c.clash)}.</p>` : ""}${c.done ? `<p class="msg">Deze les heb je de laatste tijd ${c.done}× gedaan of geboekt.</p>` : ""}${each.join("")}${c.booked ? "" : `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>`}</div>`;
   }
 
