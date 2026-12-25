@@ -1,22 +1,24 @@
-"""Whether the next trip is late or disrupted."""
+"""Whether the next trip is late or disrupted, and whether the service can be reached."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import AgendaCoordinator, AgendaEntry
-from .entity import TripEntity
+from .entity import AgendaEntity, TripEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: AgendaEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     """Add the sensors."""
-    async_add_entities([Delayed(entry.runtime_data), Disrupted(entry.runtime_data)])
+    coordinator = entry.runtime_data
+    async_add_entities([Delayed(coordinator), Disrupted(coordinator), Reachable(coordinator)])
 
 
 class Delayed(TripEntity, BinarySensorEntity):
@@ -65,3 +67,19 @@ class Disrupted(TripEntity, BinarySensorEntity):
         """What NS says."""
         trip = self.coordinator.trip
         return {"status": trip["status"], "messages": trip["messages"]} if trip else None
+
+
+class Reachable(AgendaEntity, BinarySensorEntity):
+    """On while the service can be reached. A short break, such as a restart, doesn't count."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AgendaCoordinator) -> None:
+        super().__init__(coordinator, "reachable", "server", "Agenda server")
+        self.entity_id = "binary_sensor.agenda_server"
+
+    @property
+    def is_on(self) -> bool:
+        """Connected or not."""
+        return self.coordinator.connected

@@ -103,6 +103,9 @@
       },
       "disruption": {
         "name": "Verstoring"
+      },
+      "reachable": {
+        "name": "Bereikbaar"
       }
     }
   }

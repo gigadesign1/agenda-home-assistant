@@ -12,6 +12,7 @@ service, in one card. The service tells Home Assistant when something changes; n
   `class_missing` or `spot_opened`.
 - A message with buttons on your phone when an AI app asks for something that needs your approval.
   Choose the phones under Configure.
+- `binary_sensor.agenda_server`: whether the service can be reached, for a warning when it is down.
 - The card.
 
 If the service can't be reached, everything keeps showing the last known agenda, also after a

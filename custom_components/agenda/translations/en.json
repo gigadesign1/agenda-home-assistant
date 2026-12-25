@@ -103,6 +103,9 @@
       },
       "disruption": {
         "name": "Disruption"
+      },
+      "reachable": {
+        "name": "Reachable"
       }
     }
   }
