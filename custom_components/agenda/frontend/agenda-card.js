@@ -533,6 +533,7 @@ class AgendaCard extends HTMLElement {
     if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
     const [from, to] = hours(i, day);
     let title = i.title, text = i.place || "", right = busy ? "nu" : "", gone = false, late = "";
+    if (i.warning) right = `<span class="bad">${i.warning.kind === "moved" ? "Gewijzigd" : "Vervallen?"}</span>`;
     if (t?.to) {
       title = `Naar ${t.to}`;
       text = `${t.departs} van ${station(t.from)}${t.via?.length ? ` via ${t.via.map(station).join(" en ")}` : ""} · aan ${t.arrives}`;
@@ -633,7 +634,7 @@ class AgendaCard extends HTMLElement {
       body = this._legs(i);
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Openen bij NS</a>`;
     } else {
-      body = kv("Plaats", i.place) + kv("Notities", i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
+      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : "") + kv("Plaats", i.place) + kv("Notities", i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
