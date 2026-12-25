@@ -13,7 +13,8 @@ service, in one card. The service tells Home Assistant when something changes; n
 - A message with buttons on your phone when an AI app asks for something that needs your approval.
   Choose the phones under Configure.
 - `binary_sensor.agenda_server`: whether the service can be reached, for a warning when it is down.
-- The card.
+- The card. A day shows suggestions that fit your agenda, such as classes close to where you are
+  that day. The service decides which sources there are.
 
 If the service can't be reached, everything keeps showing the last known agenda, also after a
 restart of Home Assistant.

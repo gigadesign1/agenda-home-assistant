@@ -53,6 +53,8 @@ export function when(item) {
   if (item.all_day) return first === last ? cap(longDay(first)) : `${cap(longDay(first))} tot en met ${longDay(last)}`;
   return first === last ? `${cap(longDay(first))}, ${clock(item.start)} tot ${clock(item.end)}` : `${cap(longDay(first))} ${clock(item.start)} tot ${longDay(item.end.slice(0, 10))} ${clock(item.end)}`;
 }
+/** A distance in metres, in words. */
+export const far = (m) => (m == null ? "" : m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : m < 9950 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m / 1000)} km`);
 export function spotsText(c) {
   if (c.status === "CANCELED") return "Geannuleerd";
   if (c.status === "FULL" || c.spots === 0) return "Vol";
@@ -85,6 +87,7 @@ const ICON = {
   class: line('<path d="M2 12h2M20 12h2M5 7v10M8 5v14M16 5v14M19 7v10M8 12h8"/>'),
   trip: line('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 14h.01M15 14h.01M8 17l-3 4M16 17l3 4"/>'),
   appointment: line('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
+  group: line('<circle cx="9" cy="8" r="3"/><path d="M3.500 19a5.500 5.500 0 0 1 11 0M16 5.500a3 3 0 0 1 0 5M17.500 14.200a5.500 5.500 0 0 1 3 4.800"/>'),
   bell: line('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>'),
   back: line('<path d="M15 5l-7 7 7 7"/>'),
@@ -124,7 +127,7 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .ic{width:30px;height:30px;flex:none;border-radius:9px;display:grid;place-items:center;background:var(--fill)}.ic svg{width:19px;height:19px}
 .trip .x .m{white-space:normal}
 .class .ic{background:var(--sc);color:#1b1b1b}.trip .ic{background:#003082;color:var(--ns)}
-.fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}
+.fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}.fit.other .ic{box-shadow:inset 0 0 0 1.5px var(--so);color:var(--so)}
 .x{flex:1}.x>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n{font-size:15px;font-weight:500}.m{font-size:13px;color:var(--so)}
 .p{flex:none;font-size:13px;color:var(--so);text-align:right}.p b{color:var(--tx);font-weight:700}
 .past{opacity:.45}.busy .p{color:var(--tx);font-weight:500}
@@ -186,7 +189,7 @@ select option{color:#111;background:#fff}
 `;
 
 const off = (yes) => (yes ? "disabled" : "");
-const SOURCES = { calendars: "iCloud", classes: "SportCity", daycare: "DoggyDoggy", trips: "NS" };
+const SOURCES = { calendars: "iCloud", classes: "SportCity", daycare: "DoggyDoggy", trips: "NS", meetings: "de suggesties", work: "de werkagenda" };
 
 class AgendaCard extends HTMLElement {
   static getStubConfig() { return {}; }
@@ -246,7 +249,7 @@ class AgendaCard extends HTMLElement {
     if (data.ready) {
       this._data = data;
       this._weeks = {}; // other weeks may have changed too
-      for (const key of Object.keys(this._cache)) if (/^(fitting|day_classes|classes)/.test(key)) this._cache[key].at = 0;
+      for (const key of Object.keys(this._cache)) if (/^(fitting|suggestions|classes)/.test(key)) this._cache[key].at = 0;
       if (this._view === "home" || this._view === "day") this._need();
     }
     this._refresh();
@@ -327,6 +330,7 @@ class AgendaCard extends HTMLElement {
       next: () => this._turnTo(1),
       back: () => this._back(),
       item: () => this._show("item", { _item: this._items()?.find((i) => i.id === key) }),
+      suggestion: () => this._show("suggestion", { _chosen: this._found[key] }),
       gym: () => this._show("gym", { _gym: this._gyms[key], _from: this._view }),
       add: () => this._form(null),
       edit: () => this._form(this._item),
@@ -451,6 +455,7 @@ class AgendaCard extends HTMLElement {
     const same = this._drawn === this._view;
     this._drawn = this._view;
     this._gyms = {};
+    this._found = {};
     card.innerHTML = this._data ? this._banner() + this[`_${this._view}View`]() : `<div class="wait">${this._missing ? "De agenda is nu niet beschikbaar in Home Assistant." : "Agenda ophalen…"}</div>`;
     if (same) [...card.querySelectorAll(".bar,.list")].forEach((e, i) => { if (scroll[i]) [e.scrollLeft, e.scrollTop] = scroll[i]; });
     this._align();
@@ -466,7 +471,7 @@ class AgendaCard extends HTMLElement {
   }
   _foot() {
     const { connected, sources, live } = this._data;
-    const bad = Object.entries(sources).filter(([, s]) => !s.ok).map(([k]) => SOURCES[k]);
+    const bad = Object.entries(sources).filter(([, s]) => !s.ok).map(([k]) => SOURCES[k]).filter(Boolean);
     const text = !connected ? "Geen verbinding met de agendaserver. Dit is de laatst bekende agenda."
       : bad.length ? `Nu niet bereikbaar: ${bad.join(", ")}. Dit is wat het laatst bekend was.`
       : !live ? "Alleen lezen: wijzigen staat nog uit." : "";
@@ -552,21 +557,38 @@ class AgendaCard extends HTMLElement {
 
   _plan(day) {
     if (day < this._today) return "";
+    const { classes, meetings } = this._data.sources;
     let out = "";
-    if (this._data.sources.classes) {
-      let rows = "", more = "";
-      if (day < plus(this._today, CLASS_DAYS)) {
-        const { value, error } = this._ask("day_classes", { day });
-        const fit = (value || []).filter((c) => Date.parse(c.start) > Date.now());
-        const best = fit.filter((c) => c.best !== false), open = this._more === day, rest = fit.length - best.length;
-        const none = rest ? "Geen van de lessen die je meestal doet" : "Geen vrije lessen die passen";
-        rows = value ? (open ? fit : best).map((c) => this._fit(c)).join("") || `<div class="none">${none}</div>` : `<div class="none">${error ? esc(error) : "Lessen zoeken…"}</div>`;
-        if (rest) more = `<button class="link" data-a="more" data-k="${day}" aria-expanded="${open}">${open ? "Toon minder" : `Toon meer (${rest})`}</button>`;
-      } else rows = `<div class="none">Het rooster is nog niet bekend</div>`;
-      out += `<div class="plan"><h4>Lessen die nog passen</h4>${rows}<div class="links">${more}<button class="link" data-a="classes">Rooster per club</button></div></div>`;
+    if (classes || meetings) {
+      const { value, error } = this._ask("suggestions", { day });
+      const all = (value?.suggestions || []).filter((s) => Date.parse(s.start) > Date.now());
+      const best = all.filter((s) => s.best), open = this._more === day, rest = all.length - best.length;
+      const names = Object.fromEntries((value?.sources || []).map((s) => [s.id, s.name]));
+      const shown = open ? all : best, many = new Set(all.map((s) => s.source)).size > 1;
+      const down = (value?.sources || []).filter((s) => s.ok === false).map((s) => s.name);
+      const unknown = classes && day >= plus(this._today, CLASS_DAYS) ? "Het rooster van SportCity is dan nog niet bekend" : "";
+      const none = rest ? "Niets wat je meestal doet" : unknown || "Niets gevonden dat past";
+      const rows = value ? shown.map((s) => this._suggestion(s, names[s.source], many)).join("") || (down.length ? "" : `<div class="none">${none}</div>`) : `<div class="none">${error ? esc(error) : "Suggesties zoeken…"}</div>`;
+      const missing = down.length ? `<div class="none">Nu niet bereikbaar: ${esc(down.join(", "))}</div>` : "";
+      const more = rest ? `<button class="link" data-a="more" data-k="${day}" aria-expanded="${open}">${open ? "Toon minder" : `Toon meer (${rest})`}</button>` : "";
+      const list = classes ? `<button class="link" data-a="classes">Rooster per club</button>` : "";
+      out += `<div class="plan"><h4>Suggesties</h4>${rows}${missing}<div class="links">${more}${list}</div></div>`;
     }
     if (this._data.daycare) out += `<div class="plan dogs">${this._dogButton(day)}</div>`;
     return out;
+  }
+  _suggestion(s, name, many) {
+    const key = `${s.source}|${s.id}`, own = s.source === "sportcity";
+    this._found[key] = { ...s, name };
+    const text = [far(s.distance), s.place, many && !own && name].filter(Boolean).join(" · ");
+    return `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(s)}</div></button>`;
+  }
+  _suggestionView() {
+    const s = this._chosen, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
+    const time = s.end ? when({ ...s, all_day: false }) : `${cap(longDay(s.start.slice(0, 10)))}, ${clock(s.start)}`;
+    const from = s.near === "thuis" ? "huis" : s.near;
+    const link = own ? inSportCity(s.id, false) : nice(s.link) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">Meer informatie</a>` : "";
+    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${time}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${link ? `<div class="b">${link}</div>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
   }
   _fit(c) {
     const key = c.clubs[0].id;

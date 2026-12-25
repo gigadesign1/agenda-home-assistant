@@ -125,11 +125,10 @@ async def ws_fitting(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any
     ]
 
 
-@_command("day_classes", day=str)
-async def ws_day_classes(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
-    """All classes of a day that fit the agenda; the ones that suit best are marked."""
-    period = {"from": msg["day"], "to": msg["day"]}
-    return (await coordinator.api.get("/fitting", **period, all="1"))["classes"]
+@_command("suggestions", day=str)
+async def ws_suggestions(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
+    """What fits on a day, from every source; the ones that suit best are marked."""
+    return await coordinator.api.post("/suggestions", {"day": msg["day"]})
 
 
 @_command("watch", class_id=str, club=str, day=str, on=bool)
@@ -166,7 +165,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_clubs,
         ws_classes,
         ws_fitting,
-        ws_day_classes,
+        ws_suggestions,
         ws_watch,
         ws_month,
         ws_change,
