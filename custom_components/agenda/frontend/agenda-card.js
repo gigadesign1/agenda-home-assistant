@@ -173,7 +173,7 @@ select option{color:#111;background:#fff}
 .list{max-height:380px;overflow-y:auto;padding-bottom:6px}
 .list h5{margin:0;padding:10px 16px 2px;font-size:13px;font-weight:700;color:var(--sct)}
 .clash{opacity:.55}
-.row{display:flex;align-items:center}.row .r{flex:1;padding-right:8px}
+.row{display:flex;align-items:center}.row .r{flex:1;min-width:0;padding-right:8px}.row .ib{margin-right:6px}.in{flex:none;padding-right:16px;font-size:13px;color:var(--so)}
 .bell[aria-pressed=true]{color:var(--sct);background:rgba(247,181,44,.2)}
 .wait{min-height:120px;display:grid;place-items:center;color:var(--so);font-size:14px;padding:16px;text-align:center}
 .grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px;padding:2px 12px 10px}.grid span{text-align:center;font-size:13px;color:var(--so)}
@@ -303,13 +303,13 @@ class AgendaCard extends HTMLElement {
     this._quiet = setTimeout(() => { this._told = null; this._refresh(); }, 12000);
   }
   /** Send a change; the error text comes from the service. */
-  async _send(change, text, then) {
+  async _send(change, text, then, ask = () => this._ws("change", { change })) {
     if (this._busy) return;
     this._busy = true;
     this._error = null;
     this._draw();
     try {
-      const result = await this._ws("change", { change });
+      const result = await ask();
       if (result.state !== "done") throw new Error(result.error || "De wijziging is niet gelukt.");
       this._busy = false;
       this._say(text, change.kind !== "undo" && change.kind !== "daycare" && result.can_undo ? result.id : null);
@@ -331,13 +331,17 @@ class AgendaCard extends HTMLElement {
       back: () => this._back(),
       item: () => this._show("item", { _item: this._items()?.find((i) => i.id === key) }),
       suggestion: () => this._show("suggestion", { _chosen: this._found[key] }),
+      plan: () => {
+        const s = this._found[key] || this._chosen, day = s.start.slice(0, 10);
+        this._send({ kind: "add" }, `Toegevoegd: ${s.title}.`, () => this._mark(s, true), () => this._ws("add_suggestion", { source: s.source, suggestion_id: s.id, day }));
+      },
       gym: () => this._show("gym", { _gym: this._gyms[key], _from: this._view }),
       add: () => this._form(null),
       edit: () => this._form(this._item),
       step: () => { this._step = key; this._error = null; this._draw(); },
       nostep: () => { this._step = null; this._draw(); },
       remove: () => this._send({ kind: "delete", id: this._item.id, all: key === "all" }, "Verwijderd.", () => this._back()),
-      undo: () => this._send({ kind: "undo", change: this._told.undo }, "Ongedaan gemaakt."),
+      undo: () => this._send({ kind: "undo", change: this._told.undo }, "Ongedaan gemaakt.", () => this._planned && this._mark(this._planned, false)),
       yes: () => this._decide(key, true),
       no: () => this._decide(key, false),
       more: () => { this._more = this._more === key ? null : key; this._draw(); },
@@ -572,23 +576,33 @@ class AgendaCard extends HTMLElement {
       const missing = down.length ? `<div class="none">Nu niet bereikbaar: ${esc(down.join(", "))}</div>` : "";
       const more = rest ? `<button class="link" data-a="more" data-k="${day}" aria-expanded="${open}">${open ? "Toon minder" : `Toon meer (${rest})`}</button>` : "";
       const list = classes ? `<button class="link" data-a="classes">Rooster per club</button>` : "";
-      out += `<div class="plan"><h4>Suggesties</h4>${rows}${missing}<div class="links">${more}${list}</div></div>`;
+      out += `<div class="plan"><h4>Suggesties</h4>${this._error && this._items() ? `<p class="msg err" role="alert" style="margin:0;padding:0 16px 6px">${esc(this._error)}</p>` : ""}${rows}${missing}<div class="links">${more}${list}</div></div>`;
     }
     if (this._data.daycare) out += `<div class="plan dogs">${this._dogButton(day)}</div>`;
     return out;
+  }
+  /** Show at once that a suggestion is in the calendar, or no longer; the service tells it again a moment later. */
+  _mark(s, added) {
+    this._planned = added ? s : null;
+    for (const { value } of Object.values(this._cache)) for (const v of value?.suggestions || []) if (v.source === s.source && v.id === s.id) v.added = added;
   }
   _suggestion(s, name, many) {
     const key = `${s.source}|${s.id}`, own = s.source === "sportcity";
     this._found[key] = { ...s, name };
     const text = [far(s.distance), s.place, many && !own && name].filter(Boolean).join(" · ");
-    return `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(s)}</div></button>`;
+    const plus = s.added ? `<span class="in">Toegevoegd</span>` : s.can_add ? `<button class="ib" data-a="plan" data-k="${esc(key)}" ${off(this._busy)} aria-label="Zet ${esc(s.title)} om ${clock(s.start)} in je agenda">${ICON.plus}</button>` : "";
+    const row = `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(s)}</div></button>`;
+    return plus ? `<div class="row">${row}${plus}</div>` : row;
   }
   _suggestionView() {
-    const s = this._chosen, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
+    const now = this._ask("suggestions", { day: this._chosen.start.slice(0, 10) }).value?.suggestions.find((v) => v.source === this._chosen.source && v.id === this._chosen.id);
+    const s = { ...this._chosen, ...now }, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
     const time = s.end ? when({ ...s, all_day: false }) : `${cap(longDay(s.start.slice(0, 10)))}, ${clock(s.start)}`;
     const from = s.near === "thuis" ? "huis" : s.near;
     const link = own ? inSportCity(s.id, false) : nice(s.link) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">Meer informatie</a>` : "";
-    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${time}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${link ? `<div class="b">${link}</div>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
+    const plan = s.can_add && !s.added ? `<button class="go" data-a="plan" data-k="${esc(`${s.source}|${s.id}`)}" ${off(this._busy)}>${this._busy ? "Toevoegen…" : "Zet in agenda"}</button>` : "";
+    const error = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
+    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${time}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${error}${link || plan ? `<div class="b">${link}${plan}</div>` : ""}${s.added ? `<p class="m">Deze staat in je agenda.</p>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
   }
   _fit(c) {
     const key = c.clubs[0].id;

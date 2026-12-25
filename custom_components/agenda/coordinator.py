@@ -207,13 +207,22 @@ class AgendaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # --- doing ---------------------------------------------------------------------------------
 
     async def async_change(self, change: dict[str, Any]) -> dict[str, Any]:
-        """Send a change. If the answer gets lost, ask again; the key prevents doing it twice."""
-        key = str(uuid4())
+        """Add, edit or delete something."""
+        return await self._async_once("/changes", {"change": change})
+
+    async def async_add_suggestion(self, source: str, suggestion_id: str, day: str) -> dict[str, Any]:
+        """Put a suggestion in the calendar."""
+        body = {"source": source, "id": suggestion_id, "day": day}
+        return await self._async_once("/suggestions/add", body)
+
+    async def _async_once(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Send something. If the answer gets lost, ask again; the key prevents doing it twice."""
+        body = {"key": str(uuid4()), **body}
         try:
-            result = await self.api.change(key, change)
+            result = await self.api.post(path, body)
         except AgendaConnectionError:
             await asyncio.sleep(1)
-            result = await self.api.change(key, change)
+            result = await self.api.post(path, body)
         await self.async_refresh()
         return result
 

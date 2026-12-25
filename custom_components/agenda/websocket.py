@@ -131,6 +131,12 @@ async def ws_suggestions(coordinator: AgendaCoordinator, msg: dict[str, Any]) ->
     return await coordinator.api.post("/suggestions", {"day": msg["day"]})
 
 
+@_command("add_suggestion", source=str, suggestion_id=str, day=str)
+async def ws_add_suggestion(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
+    """Put a suggestion in the calendar. The service knows what it is."""
+    return await coordinator.async_add_suggestion(msg["source"], msg["suggestion_id"], msg["day"])
+
+
 @_command("watch", class_id=str, club=str, day=str, on=bool)
 async def ws_watch(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
     """Follow a full class, or stop following it."""
@@ -166,6 +172,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_classes,
         ws_fitting,
         ws_suggestions,
+        ws_add_suggestion,
         ws_watch,
         ws_month,
         ws_change,

@@ -100,10 +100,6 @@ class AgendaApi:
         """Each day of a month at the daycare."""
         return await self.get(f"/daycare/{quote(month, safe='')}")
 
-    async def change(self, key: str, change: dict[str, Any]) -> dict[str, Any]:
-        """Ask for a change. The same key twice does it once."""
-        return await self.post("/changes", {"key": key, "change": change})
-
     async def decide(self, change_id: str, approve: bool) -> dict[str, Any]:
         """Approve or refuse a change that waits."""
         answer = "approve" if approve else "reject"
