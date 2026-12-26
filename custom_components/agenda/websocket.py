@@ -131,6 +131,12 @@ async def ws_suggestions(coordinator: AgendaCoordinator, msg: dict[str, Any]) ->
     return await coordinator.api.post("/suggestions", {"day": msg["day"]})
 
 
+@_command("complete", text=str, day=str)
+async def ws_complete(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
+    """Suggestions for a new appointment, from the first letters of its title."""
+    return await coordinator.api.post("/complete", {"text": msg["text"], "day": msg["day"]})
+
+
 @_command("add_suggestion", source=str, suggestion_id=str, day=str)
 async def ws_add_suggestion(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
     """Put a suggestion in the calendar. The service knows what it is."""
@@ -172,6 +178,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_classes,
         ws_fitting,
         ws_suggestions,
+        ws_complete,
         ws_add_suggestion,
         ws_watch,
         ws_month,

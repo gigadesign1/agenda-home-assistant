@@ -169,6 +169,7 @@ select option{color:#111;background:#fff}
 :host([dark]) input,:host([dark]) select,:host([dark]) textarea{color-scheme:dark}
 .two{display:grid;grid-template-columns:3fr 2fr;gap:8px;align-items:end}.two.one{grid-template-columns:1fr}
 .chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;min-height:44px}.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--dd)}
+.hints{margin:-4px -16px 0}.hints:empty{display:none}.hints .r{min-height:48px}
 .bar{display:flex;gap:6px;overflow-x:auto;padding:4px 16px 8px;scrollbar-width:none}.bar::-webkit-scrollbar{display:none}
 .bar button{flex:none;min-height:40px;padding:0 13px;border-radius:20px;background:var(--fill);font-size:14px;text-align:center}
 .bar button[aria-pressed=true]{background:var(--sc);color:#1b1b1b;font-weight:600}.bar button:disabled{opacity:.35}
@@ -297,6 +298,7 @@ class AgendaCard extends HTMLElement {
   _show(view, more = {}) { Object.assign(this, { _view: view, _step: null, _error: null, ...more }); this._draw(); }
   _back() {
     if (this._view === "gym" && this._from === "classes") return this._show("classes");
+    if (this._view === "suggestion" && this._from === "form") return this._show("form", { _from: null });
     if (this._open) this._show("day", { _item: null, _from: null });
     else { this._home(); this._draw(); }
   }
@@ -333,7 +335,8 @@ class AgendaCard extends HTMLElement {
       next: () => this._turnTo(1),
       back: () => this._back(),
       item: () => this._show("item", { _item: this._items()?.find((i) => i.id === key) }),
-      suggestion: () => this._show("suggestion", { _chosen: this._found[key] }),
+      suggestion: () => this._show("suggestion", { _chosen: this._found[key], _from: null }),
+      hint: () => this._fill(this._f.hints[key]),
       plan: () => {
         const s = this._found[key] || this._chosen, day = s.start.slice(0, 10);
         this._send({ kind: "add" }, `Toegevoegd: ${s.title}.`, () => this._mark(s, true), () => this._ws("add_suggestion", { source: s.source, suggestion_id: s.id, day }));
@@ -455,6 +458,7 @@ class AgendaCard extends HTMLElement {
       new ResizeObserver(() => this._moving || this._touching || this._align()).observe(this.shadowRoot.querySelector("ha-card"));
       this.shadowRoot.addEventListener("submit", (e) => { e.preventDefault(); this._save(); });
       this.shadowRoot.addEventListener("change", (e) => this._view === "form" && this._changed(e.target));
+      this.shadowRoot.addEventListener("input", (e) => this._view === "form" && e.target.name === "title" && this._typed(e.target.value));
     }
     const card = this.shadowRoot.querySelector("ha-card");
     const at = this.shadowRoot.activeElement?.dataset, scroll = [...card.querySelectorAll(".bar,.list")].map((e) => [e.scrollLeft, e.scrollTop]);
@@ -698,6 +702,7 @@ class AgendaCard extends HTMLElement {
     const guests = item?.guests ? `<p class="msg">Deze afspraak heeft ook andere deelnemers. Zij kunnen bericht krijgen van de wijziging.</p>` : "";
     return `${this._head(item ? "Afspraak wijzigen" : "Nieuwe afspraak")}<form novalidate>${guests}
       ${field("Titel", `<input name="title" value="${esc(v.title)}" maxlength="300" autocomplete="off" ${no}>`)}
+      ${item ? "" : `<div class="hints" aria-label="Suggesties">${this._hints()}</div>`}
       <label class="chk"><input type="checkbox" name="all" ${v.all ? "checked" : ""} ${no}>Hele dag</label>
       <div class="two ${v.all ? "one" : ""}">${field("Van", `<input type="date" name="sd" value="${v.sd}" required ${no}>`)}${time("st", v.st)}</div>
       <div class="two ${v.all ? "one" : ""}">${field(v.all ? "Tot en met" : "Tot", `<input type="date" name="ed" value="${v.ed}" required ${no}>`)}${time("et", v.et)}</div>
@@ -710,6 +715,52 @@ class AgendaCard extends HTMLElement {
     const v = this._f.v;
     for (const e of this.shadowRoot.querySelectorAll("form [name]")) v[e.name] = e.type === "checkbox" ? e.checked : e.value;
     return v;
+  }
+  /** Suggestions while you type, a moment after the last key. Without an answer you just type on. */
+  _typed(text) {
+    const f = this._f;
+    if (f.item) return;
+    if (!text.trim()) f.made = null; // you start again
+    clearTimeout(this._pause);
+    const show = (hints) => {
+      f.hints = hints;
+      const box = this._f === f && this.shadowRoot.querySelector(".hints");
+      if (box) box.innerHTML = this._hints();
+    };
+    if (text.trim().length < 2) return show([]);
+    this._pause = setTimeout(async () => {
+      const { suggestions } = await this._ws("complete", { text: text.trim().slice(0, 200), day: this._read().sd || this._today }).catch(() => ({ suggestions: [] }));
+      if (this._f === f && this._view === "form" && this.shadowRoot.querySelector("[name=title]")?.value === text) show(suggestions);
+    }, 300);
+  }
+  _hints() {
+    return (this._f.hints || []).map((s, n) => {
+      const own = s.source === "sportcity", old = s.source === "calendar", color = old && this._color(s.calendar);
+      const at = s.start ? `${longDay(s.start.slice(0, 10))}` : s.all_day ? "Hele dag" : "";
+      return `<button type="button" class="r ${old ? "" : `fit ${own ? "" : "other"}`}" data-a="hint" data-k="${n}"><time>${s.time || ""}</time><div class="ic"${color ? ` style="background:${color};color:${inkOn(color)}"` : ""}>${ICON[old ? "appointment" : own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc([at, s.place].filter(Boolean).join(" · ") || s.calendar)}</div></div></button>`;
+    }).join("");
+  }
+  /** Put a suggestion in the form. What you filled in yourself stays, and so does your day when it has none of its own. */
+  _fill(s) {
+    const f = this._f, v = this._read(), had = f.filled || {};
+    if (!s) return;
+    if (s.source === "sportcity") return this._show("suggestion", { _chosen: s, _from: "form" }); // booked in SportCity's own app
+    const put = (name, value) => { if (!v[name].trim() || v[name] === had[name]) v[name] = value || ""; };
+    v.title = s.title;
+    put("place", s.place);
+    put("notes", s.notes);
+    if (this._data.calendars.some((c) => c.name === s.calendar)) v.calendar = s.calendar;
+    if (s.start) Object.assign(v, { all: false, sd: s.start.slice(0, 10), st: clock(s.start), ed: s.end.slice(0, 10), et: clock(s.end) });
+    else if (s.all_day) Object.assign(v, { all: true, ed: plus(v.sd, Math.max(1, Math.round((s.minutes || 1440) / 1440)) - 1) });
+    else if (v.sd) {
+      const from = v.all ? "09:00" : v.st;
+      Object.assign(v, { all: false, st: s.time || from });
+      const end = new Date(Date.parse(`${v.sd}T${v.st}:00Z`) + (s.minutes ?? 60) * 60000);
+      if (!Number.isNaN(+end)) [v.ed, v.et] = [end.toISOString().slice(0, 10), end.toISOString().slice(11, 16)];
+    }
+    Object.assign(f, { hints: [], filled: { place: v.place, notes: v.notes }, made: s.source === "meetings" ? { source: s.source, id: s.id, day: s.start.slice(0, 10) } : null });
+    this._error = null;
+    this._draw();
   }
   /** When the start moves, the end moves along. */
   _changed(input) {
@@ -732,7 +783,7 @@ class AgendaCard extends HTMLElement {
     if (wrong) { this._error = wrong; this._draw(); return; }
     let change;
     if (!item) {
-      change = { kind: "add", calendar: v.calendar, title: v.title.trim(), start, end, ...(v.place.trim() && { place: v.place.trim() }), ...(v.notes.trim() && { notes: v.notes }) };
+      change = { kind: "add", calendar: v.calendar, title: v.title.trim(), start, end, ...(v.place.trim() && { place: v.place.trim() }), ...(v.notes.trim() && { notes: v.notes }), ...(this._f.made && { suggestion: this._f.made }) };
     } else {
       const moved = ["all", "sd", "st", "ed", "et"].some((k) => v[k] !== before[k]);
       change = { kind: "edit", id: item.id, ...(v.title !== before.title && { title: v.title.trim() }), ...(moved && { start, end }), ...(v.place !== before.place && { place: v.place.trim() }), ...(v.notes !== before.notes && { notes: v.notes }) };
