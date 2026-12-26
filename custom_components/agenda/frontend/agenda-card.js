@@ -140,9 +140,9 @@ p{margin:0}
 .week button{height:62px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;color:var(--so);line-height:1.2;border:1.5px solid transparent}
 .week b{font-size:17px;color:var(--tx);font-weight:500;line-height:1.3}
 .week .now b{color:var(--card-background-color,#fff);background:var(--tx);border-radius:10px;padding:0 6px}
-.week .dog{background:rgba(42,183,196,.2)}.week .ask{border:1.5px dashed var(--dd)}
+.week svg{width:13px;height:13px;color:var(--ddt)}.week .ask{opacity:.45}
 .week [aria-pressed=true]{background:rgba(127,127,127,.28);border:1.5px solid var(--tx)}
-.week i{display:flex;gap:3px;height:6px;margin-top:4px}.week u{width:6px;height:6px;border-radius:50%;background:var(--so)}.week u.maybe{box-sizing:border-box;background:none;border:1.5px solid var(--c,var(--so))}
+.week i{display:flex;gap:3px;height:13px;margin-top:1px;align-items:center}.week u{width:6px;height:6px;border-radius:50%;background:var(--so)}.week u.maybe{box-sizing:border-box;background:none;border:1.5px solid var(--c,var(--so))}
 u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;border-radius:1px!important}:host([dark]) u.trip{background:var(--ns)!important}
 .day{border-top:1px solid var(--li);padding:8px 0 6px}
 .day h3{margin:0;padding:0 16px 2px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;min-height:26px;gap:8px}
@@ -535,9 +535,9 @@ class AgendaCard extends HTMLElement {
       const day = plus(base, n), p = parts(day), on = items.filter((i) => isOn(i, day));
       const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k));
       const own = on.filter((i) => i.type === "appointment"), colors = new Set(own.map((i) => this._color(i.calendar)));
-      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => (own.some((i) => !isMaybe(i) && this._color(i.calendar) === c) ? `<u${c ? ` style="background:${c}"` : ""}></u>` : `<u class="maybe"${c ? ` style="--c:${c}"` : ""}></u>`))].slice(0, 5);
-      const says = [longDay(day), dog && "opvang", kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
-      return `<button data-a="day"${away} data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dots.join("")}</i></button>`;
+      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => (own.some((i) => !isMaybe(i) && this._color(i.calendar) === c) ? `<u${c ? ` style="background:${c}"` : ""}></u>` : `<u class="maybe"${c ? ` style="--c:${c}"` : ""}></u>`))].slice(0, dog ? 4 : 5);
+      const says = [longDay(day), dog && (dog.daycare.requested ? "opvang aangevraagd" : "opvang"), kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
+      return `<button data-a="day"${away} data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dog ? PAW.replace("<svg", `<svg class="${dog.daycare.requested ? "ask" : ""}"`) : ""}${dots.join("")}</i></button>`;
     }).join("");
   }
   _strip() {
