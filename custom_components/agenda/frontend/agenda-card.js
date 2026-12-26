@@ -43,6 +43,24 @@ export const isOn = (item, day) => item.start.slice(0, 10) <= day && endDay(item
 export const isMaybe = (i) => i.type === "appointment" && i.status === "tentative";
 export const isPast = (item, now) => (item.all_day ? item.end <= local(now).slice(0, 10) : Date.parse(item.end) <= now);
 
+/** Put the travel to and from an appointment with it: a list of { item, there, back } in the order of the day. */
+export function blocks(items) {
+  const byId = new Map(items.map((i) => [i.id, i])), taken = new Set(), found = new Map();
+  for (const item of items) {
+    if (!item.travel) continue;
+    const take = (id, fits) => {
+      const t = byId.get(id);
+      if (!t || taken.has(id) || !fits(t)) return null;
+      taken.add(id);
+      return t;
+    };
+    const there = take(item.travel.there, (t) => Date.parse(t.start) <= Date.parse(item.start));
+    const back = take(item.travel.back, (t) => Date.parse(t.end) >= Date.parse(item.end));
+    found.set(item.id, { item, there, back });
+  }
+  return items.filter((i) => !taken.has(i.id)).map((i) => found.get(i.id) ?? { item: i, there: null, back: null });
+}
+
 /** The start and end time to show on one day. */
 export function hours(item, day) {
   if (item.all_day) return ["hele dag", ""];
@@ -94,6 +112,10 @@ const ICON = {
   group: line('<circle cx="9" cy="8" r="3"/><path d="M3.500 19a5.500 5.500 0 0 1 11 0M16 5.500a3 3 0 0 1 0 5M17.500 14.200a5.500 5.500 0 0 1 3 4.800"/>'),
   bell: line('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>'),
+  walk: line('<circle cx="13" cy="4" r="1.500"/><path d="M9 21l2.500-6L9 12.500l1-5 3 1.500 3 2M10 7.500L7 10v3M12.500 14.500L15 21"/>'),
+  bike: line('<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h6l2 8M10 8l3 8h-7M9 8h2M15 5h2"/>'),
+  ebike: line('<path d="M13 3L6 13h5l-1 8 8-11h-6z"/>'),
+  car: line('<path d="M4 16v-3l2-6h12l2 6v5H4zM4 13h16M7 18v2M17 18v2M7.500 15.500h.01M16.500 15.500h.01"/>'),
   back: line('<path d="M15 5l-7 7 7 7"/>'),
   next: line('<path d="M9 5l7 7-7 7"/>'),
 };
@@ -129,6 +151,12 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .r{display:flex;width:100%;gap:10px;padding:5px 16px;align-items:center;min-height:44px}
 .r time{width:44px;flex:none;font-weight:500;font-size:15px;line-height:1.25}.r time span{display:block;font-size:13px;font-weight:400;color:var(--so)}.r time.w{font-size:13px;color:var(--so)}
 .ic{width:30px;height:30px;flex:none;border-radius:9px;display:grid;place-items:center;background:var(--fill)}.ic svg{width:19px;height:19px}
+.tr{position:relative;display:flex;width:100%;gap:10px;padding:0 16px;align-items:center;min-height:32px;font-size:13px;color:var(--so)}
+.tr time{width:44px;flex:none}.tr .p{color:var(--so)}
+.tr i{position:relative;z-index:1;width:30px;flex:none;display:grid;place-items:center}.tr svg{width:22px;height:22px;padding:3px;background:var(--ha-card-background,var(--card-background-color,#fff))}
+.tr::before{content:"";position:absolute;left:84px;width:2px;background:var(--c,var(--li));top:50%;bottom:-8px}.tr.back::before{top:-8px;bottom:50%}
+.tr .x{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tr em{font-style:normal;font-weight:700;background:#db0029;color:#fff;border-radius:5px;padding:0 6px}
+.blk{padding:3px 0}
 .trip .x .m{white-space:normal}
 .class .ic{background:var(--sc);color:#1b1b1b}.trip .ic{background:#003082;color:var(--ns)}
 .fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}.fit.other .ic{box-shadow:inset 0 0 0 1.5px var(--so);color:var(--so)}
@@ -537,7 +565,28 @@ class AgendaCard extends HTMLElement {
     const pets = (dog?.daycare.pets || this._data.daycare?.pets || []).join(" en ");
     const pill = dog && (!all || day < this._today) ? `<span class="pill ${dog.daycare.requested ? "ask" : ""}">${PAW}${esc(`${pets} opvang`.trim())}${dog.daycare.requested ? " · wacht" : ""}</span>` : "";
     const none = today && on.some((i) => i.type !== "daycare") ? "Niets meer vandaag" : "Geen afspraken";
-    return `<div class="day"><h3>${dayName(day, this._today)}${pill}</h3>${shown.map((i) => this._row(i, day, now)).join("") || `<div class="none">${none}</div>`}</div>`;
+    return `<div class="day"><h3>${dayName(day, this._today)}${pill}</h3>${blocks(shown).map((b) => this._block(b, day, now)).join("") || `<div class="none">${none}</div>`}</div>`;
+  }
+  /** An appointment with the way there and back as small lines around it. */
+  _block({ item, there, back }, day, now) {
+    const row = this._row(item, day, now);
+    if (!there && !back) return row;
+    const color = item.type === "class" ? "var(--sc)" : this._color(item.calendar);
+    return `<div class="blk"${color ? ` style="--c:${color}"` : ""}>${there ? this._way(there, "there", now) : ""}${row}${back ? this._way(back, "back", now) : ""}</div>`;
+  }
+  _way(i, way, now) {
+    const t = i.trip, f = i.travel_for, past = isPast(i, now), there = way === "there";
+    if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
+    const how = { walk: "lopen", bike: "fietsen", ebike: "e-bike", car: "met de auto" }[f?.mode];
+    const text = [there ? "Vertrek" : "Terug"];
+    if (t?.to) text.push(`trein ${t.departs}${t.delay > 0 ? ` <em>+${t.delay} min</em>` : ""}`, `aan ${t.arrives}`);
+    else {
+      text.push(`${f ? f.minutes : minutesTo(i.end, Date.parse(i.start))} min${how ? ` ${how}` : ""}`);
+      if (!there) text.push(`${f?.to === "Thuis" ? "thuis" : "aan"} ${clock(i.end)}`);
+    }
+    const busy = !past && Date.parse(i.start) <= now;
+    const right = i.warning ? `<span class="bad">${i.warning.kind === "moved" ? "Gewijzigd" : "Vervallen?"}</span>` : t?.status === "CANCELLED" ? `<span class="bad">Rijdt niet</span>` : f?.recheck ? "Reistijd nakijken" : t?.track && !past ? `spoor ${esc(t.track)}` : busy ? "nu" : "";
+    return `<button class="tr ${way} ${past ? "past" : ""}" data-a="item" data-k="${i.id}" title="${esc(i.title)}"><time>${clock(i.start)}</time><i>${ICON[f?.mode] || ICON.trip}</i><span class="x">${text.join(" · ")}</span><span class="p">${right}</span></button>`;
   }
   _row(i, day, now) {
     const past = isPast(i, now), maybe = isMaybe(i), busy = !past && !maybe && !i.all_day && Date.parse(i.start) <= now, t = i.trip, c = i.class;
