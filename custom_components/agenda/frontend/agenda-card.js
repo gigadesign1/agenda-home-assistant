@@ -642,10 +642,10 @@ class AgendaCard extends HTMLElement {
       body = kv("Club", c.club) + kv("Zaal", c.room) + kv("Docent", c.teacher) + (c.spots != null && !isPast(i, Date.now()) ? kv("Vrije plekken", c.capacity ? `${c.spots} van ${c.capacity}` : c.spots) : "") + (c.club ? "" : kv("Plaats", i.place)) + (c.status === "CANCELED" ? `<p class="msg bad">SportCity heeft deze les geannuleerd.</p>` : "");
       links = inSportCity(c.id, true);
     } else if (t?.to) {
-      body = this._legs(i);
+      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : "") + this._legs(i);
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Openen bij NS</a>`;
     } else {
-      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : "") + kv("Plaats", i.place) + kv("Notities", i.begins ? i.notes?.replace(/^Begint om \d\d:\d\d\n?/, "") : i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
+      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : i.travel_for?.recheck ? `<p class="msg">De afspraak kreeg een andere tijd. Kijk na of de reistijd nog klopt.</p>` : "") + kv("Plaats", i.place) + kv("Notities", i.begins ? i.notes?.replace(/^Begint om \d\d:\d\d\n?/, "") : i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
@@ -670,8 +670,9 @@ class AgendaCard extends HTMLElement {
     if (!whole) return `<div class="legs">${row(t.departs, t.from, `Vertrek${track(t.track)}${late(t.delay)}`)}${row(t.arrives, t.to, `Aankomst${track(t.arrival_track)}${late(t.arrival_delay)}`)}</div>`;
     // NS leaves the time of a walk as planned; after a late train you walk later too.
     const from = (l, n) => [l.departure, whole.legs[n - 1]?.arrival].filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
-    const legs = whole.legs.map((l, n) => l.type === "WALK"
-      ? row(l.departure ? clock(from(l, n)) : "", `Lopen naar ${l.to}`, "")
+    const own = { WALK: "Lopen", BIKE: "Fietsen", EBIKE: "E-bike", CAR: "Met de auto", TRANSIT: "Bus, tram of metro" };
+    const legs = whole.legs.map((l, n) => own[l.type]
+      ? row(l.departure ? clock(from(l, n)) : "", `${own[l.type]} naar ${l.to}`, l.minutes && l.type !== "WALK" ? `${l.minutes} min` : "")
       : row(clock(l.departure), `${l.from} naar ${l.to}`, `${esc(l.name || "")}${l.direction ? ` richting ${esc(l.direction)}` : ""}${track(l.departure_track)}${late(l.departure_delay)} · aan ${clock(l.arrival)}${track(l.arrival_track)}${l.cancelled ? ` · <span class="bad">rijdt niet</span>` : ""}`));
     const news = whole.messages.map((m) => (typeof m === "string" ? m : m?.text || m?.head)).filter(Boolean).map((m) => `<p class="msg bad">${esc(m)}</p>`).join("");
     const crowd = { LOW: "Rustig", MEDIUM: "Redelijk druk", HIGH: "Druk" }[whole.crowd];
