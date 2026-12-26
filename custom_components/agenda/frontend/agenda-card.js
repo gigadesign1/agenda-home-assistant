@@ -55,6 +55,8 @@ export function when(item) {
   if (item.all_day) return first === last ? cap(longDay(first)) : `${cap(longDay(first))} tot en met ${longDay(last)}`;
   return first === last ? `${cap(longDay(first))}, ${clock(item.start)} tot ${clock(item.end)}` : `${cap(longDay(first))} ${clock(item.start)} tot ${longDay(item.end.slice(0, 10))} ${clock(item.end)}`;
 }
+/** When a meeting itself starts, if you want to be there earlier. */
+export const begins = (item) => (item.begins ? `begint ${clock(item.begins)}` : "");
 /** A distance in metres, in words. */
 export const far = (m) => (m == null ? "" : m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : m < 9950 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m / 1000)} km`);
 export function spotsText(c) {
@@ -338,7 +340,7 @@ class AgendaCard extends HTMLElement {
       suggestion: () => this._show("suggestion", { _chosen: this._found[key], _from: null }),
       hint: () => this._fill(this._f.hints[key]),
       plan: () => {
-        const s = this._found[key] || this._chosen, day = s.start.slice(0, 10);
+        const s = this._found[key] || this._chosen, day = (s.begins || s.start).slice(0, 10);
         this._send({ kind: "add" }, `Toegevoegd: ${s.title}.`, () => this._mark(s, true), () => this._ws("add_suggestion", { source: s.source, suggestion_id: s.id, day }));
       },
       gym: () => this._show("gym", { _gym: this._gyms[key], _from: this._view }),
@@ -541,7 +543,7 @@ class AgendaCard extends HTMLElement {
     const past = isPast(i, now), maybe = isMaybe(i), busy = !past && !maybe && !i.all_day && Date.parse(i.start) <= now, t = i.trip, c = i.class;
     if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
     const [from, to] = hours(i, day);
-    let title = i.title, text = i.place || "", right = busy ? "nu" : "", gone = false, late = "";
+    let title = i.title, text = [begins(i), i.place].filter(Boolean).join(" · "), right = busy ? "nu" : "", gone = false, late = "";
     if (i.warning) right = `<span class="bad">${i.warning.kind === "moved" ? "Gewijzigd" : "Vervallen?"}</span>`;
     if (t?.to) {
       title = `Naar ${t.to}`;
@@ -599,20 +601,20 @@ class AgendaCard extends HTMLElement {
   _suggestion(s, name, many) {
     const key = `${s.source}|${s.id}`, own = s.source === "sportcity";
     this._found[key] = { ...s, name };
-    const text = [far(s.distance), s.place, many && !own && name].filter(Boolean).join(" · ");
-    const plus = s.added ? `<span class="in">Toegevoegd</span>` : s.can_add ? `<button class="ib" data-a="plan" data-k="${esc(key)}" ${off(this._busy)} aria-label="Zet ${esc(s.title)} om ${clock(s.start)} in je agenda">${ICON.plus}</button>` : "";
+    const text = [begins(s), far(s.distance), s.place, many && !own && name].filter(Boolean).join(" · ");
+    const plus = s.added ? `<span class="in">Toegevoegd</span>` : s.can_add ? `<button class="ib" data-a="plan" data-k="${esc(key)}" ${off(this._busy)} aria-label="Zet ${esc(s.title)} om ${clock(s.begins || s.start)} in je agenda">${ICON.plus}</button>` : "";
     const row = `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(s)}</div></button>`;
     return plus ? `<div class="row">${row}${plus}</div>` : row;
   }
   _suggestionView() {
-    const now = this._ask("suggestions", { day: this._chosen.start.slice(0, 10) }).value?.suggestions.find((v) => v.source === this._chosen.source && v.id === this._chosen.id);
+    const now = this._ask("suggestions", { day: (this._chosen.begins || this._chosen.start).slice(0, 10) }).value?.suggestions.find((v) => v.source === this._chosen.source && v.id === this._chosen.id);
     const s = { ...this._chosen, ...now }, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
     const time = s.end ? when({ ...s, all_day: false }) : `${cap(longDay(s.start.slice(0, 10)))}, ${clock(s.start)}`;
     const from = s.near === "thuis" ? "huis" : s.near;
     const link = own ? inSportCity(s.id, false) : nice(s.link) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">Meer informatie</a>` : "";
     const plan = s.can_add && !s.added ? `<button class="go" data-a="plan" data-k="${esc(`${s.source}|${s.id}`)}" ${off(this._busy)}>${this._busy ? "Toevoegen…" : "Zet in agenda"}</button>` : "";
     const error = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${time}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${error}${link || plan ? `<div class="b">${link}${plan}</div>` : ""}${s.added ? `<p class="m">Deze staat in je agenda.</p>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
+    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${[time, begins(s)].filter(Boolean).join(" · ")}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${error}${link || plan ? `<div class="b">${link}${plan}</div>` : ""}${s.added ? `<p class="m">Deze staat in je agenda.</p>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
   }
   _fit(c) {
     const key = c.clubs[0].id;
@@ -643,11 +645,11 @@ class AgendaCard extends HTMLElement {
       body = this._legs(i);
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Openen bij NS</a>`;
     } else {
-      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : "") + kv("Plaats", i.place) + kv("Notities", i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
+      body = (i.warning ? `<p class="msg bad">${esc(i.warning.text)}</p>` : "") + kv("Plaats", i.place) + kv("Notities", i.begins ? i.notes?.replace(/^Begint om \d\d:\d\d\n?/, "") : i.notes) + (i.guests ? kv("Deelnemers", "Er zijn ook anderen uitgenodigd") : "");
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    return `${this._head(names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.title)}</h3><p class="m">${when(i)} · ${this._color(i.calendar) ? `<span class="dot" style="background:${this._color(i.calendar)}"></span>` : ""}${esc(i.calendar)}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
+    return `${this._head(names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.title)}</h3><p class="m">${[when(i), begins(i)].filter(Boolean).join(" · ")} · ${this._color(i.calendar) ? `<span class="dot" style="background:${this._color(i.calendar)}"></span>` : ""}${esc(i.calendar)}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
   }
   _buttons(i, links) {
     const live = this._data.live;
@@ -737,7 +739,7 @@ class AgendaCard extends HTMLElement {
     return (this._f.hints || []).map((s, n) => {
       const own = s.source === "sportcity", old = s.source === "calendar", color = old && this._color(s.calendar);
       const at = s.start ? `${longDay(s.start.slice(0, 10))}` : s.all_day ? "Hele dag" : "";
-      return `<button type="button" class="r ${old ? "" : `fit ${own ? "" : "other"}`}" data-a="hint" data-k="${n}"><time>${s.time || ""}</time><div class="ic"${color ? ` style="background:${color};color:${inkOn(color)}"` : ""}>${ICON[old ? "appointment" : own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc([at, s.place].filter(Boolean).join(" · ") || s.calendar)}</div></div></button>`;
+      return `<button type="button" class="r ${old ? "" : `fit ${own ? "" : "other"}`}" data-a="hint" data-k="${n}"><time>${s.time || ""}</time><div class="ic"${color ? ` style="background:${color};color:${inkOn(color)}"` : ""}>${ICON[old ? "appointment" : own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc([at, begins(s), s.place].filter(Boolean).join(" · ") || s.calendar)}</div></div></button>`;
     }).join("");
   }
   /** Put a suggestion in the form. What you filled in yourself stays, and so does your day when it has none of its own. */
@@ -758,7 +760,7 @@ class AgendaCard extends HTMLElement {
       const end = new Date(Date.parse(`${v.sd}T${v.st}:00Z`) + (s.minutes ?? 60) * 60000);
       if (!Number.isNaN(+end)) [v.ed, v.et] = [end.toISOString().slice(0, 10), end.toISOString().slice(11, 16)];
     }
-    Object.assign(f, { hints: [], filled: { place: v.place, notes: v.notes }, made: s.source === "meetings" ? { source: s.source, id: s.id, day: s.start.slice(0, 10) } : null });
+    Object.assign(f, { hints: [], filled: { place: v.place, notes: v.notes }, made: s.source === "meetings" ? { source: s.source, id: s.id, day: (s.begins || s.start).slice(0, 10) } : null });
     this._error = null;
     this._draw();
   }
