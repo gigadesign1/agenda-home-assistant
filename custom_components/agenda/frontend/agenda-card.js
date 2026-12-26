@@ -146,8 +146,6 @@ p{margin:0}
 u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;border-radius:1px!important}:host([dark]) u.trip{background:var(--ns)!important}
 .day{border-top:1px solid var(--li);padding:8px 0 6px}
 .day h3{margin:0;padding:0 16px 2px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;min-height:26px;gap:8px}
-.pill{font-size:13px;font-weight:500;background:#0a8594;color:#fff;border-radius:13px;padding:2px 10px 2px 7px;display:flex;align-items:center;gap:5px;white-space:nowrap}
-.pill.ask{background:none;color:inherit;box-shadow:inset 0 0 0 1.5px var(--dd)}.pill svg{width:16px;height:16px}
 .r{display:flex;width:100%;gap:10px;padding:5px 16px;align-items:center;min-height:44px}
 .r time{width:44px;flex:none;font-weight:500;font-size:15px;line-height:1.25}.r time span{display:block;font-size:13px;font-weight:400;color:var(--so)}.r time.w{font-size:13px;color:var(--so)}
 .ic{width:30px;height:30px;flex:none;border-radius:9px;display:grid;place-items:center;background:var(--fill)}.ic svg{width:19px;height:19px}
@@ -159,6 +157,9 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .blk{padding:3px 0}
 .trip .x .m{white-space:normal}
 .class .ic{background:var(--sc);color:#1b1b1b}.trip .ic{background:#003082;color:var(--ns)}
+.dogday{width:calc(100% - 16px);margin:0 8px 4px;padding:3px 8px;min-height:36px;border-radius:10px;background:rgba(42,183,196,.2)}.r.dogday time{font-size:12px;white-space:nowrap}.dogday .ic{width:24px;height:24px;margin:0 3px;border-radius:7px;background:#0a8594;color:#fff}.dogday .ic svg{width:16px;height:16px}.dogday>svg{width:18px;height:18px;flex:none;color:var(--so)}.dogday small{font-size:13px;font-weight:400;color:var(--so)}
+.dogday.ask{background:none;outline:1.5px dashed var(--dd);outline-offset:-1.5px}.dogday.ask .ic{background:none;color:var(--ddt)}
+.dogday.no{background:none}.dogday.no .ic{background:none;color:var(--so)}.dogday.no .n{font-size:14px;font-weight:400;color:var(--so)}
 .fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}.fit.other .ic{box-shadow:inset 0 0 0 1.5px var(--so);color:var(--so)}
 .x{flex:1}.x>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n{font-size:15px;font-weight:500}.m{font-size:13px;color:var(--so)}
 .p{flex:none;font-size:13px;color:var(--so);text-align:right}.p b{color:var(--tx);font-weight:700}
@@ -174,9 +175,6 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .trip .s{background:#003082;color:var(--ns);border-radius:7px;padding:3px 8px;text-align:center;font-weight:700;font-size:16px;line-height:1.1}.trip .s small{display:block;font-size:12px}
 .ns em,.trip em{font-style:normal;font-weight:700;background:#db0029;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
 .plan{border-top:1px solid var(--li);padding:10px 0 4px}.plan h4{margin:0 16px 4px;font-size:13px;font-weight:500;color:var(--sct)}
-.plan.dogs{padding:12px 16px}
-.dogs button{width:100%;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--dd);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500;color:var(--ddt)}
-.dogs svg{width:18px;height:18px;flex:none}.dogs .on{background:#0a8594;border-color:#0a8594;color:#fff;font-weight:700}
 .b{display:flex;gap:8px}.b>*{flex:1;min-height:44px;border-radius:22px;background:var(--fill);font-size:14px;font-weight:500;padding:0 10px;text-align:center;color:inherit;text-decoration:none;display:grid;place-items:center}
 .b .go{background:var(--dd);color:#06252a;font-weight:700}.b .del{background:#c62839;color:#fff;font-weight:700}.b button:disabled{opacity:.4}
 .b .hint{background:none;min-height:0;padding:0;text-align:left;place-items:start;font-weight:400;color:var(--so)}
@@ -385,7 +383,7 @@ class AgendaCard extends HTMLElement {
       club: () => { this._club = key || null; this._draw(); },
       cday: () => { if (this._club) { this._day = key; this._draw(); } else this._jump(key); },
       watch: () => this._watch(this._gyms[key]),
-      month: () => this._show("month", { _month: (this._open || plus(this._today, 2)).slice(0, 7), _add: new Set(), _del: new Set() }),
+      month: () => this._show("month", { _month: (key || this._open || plus(this._today, 2)).slice(0, 7), _add: new Set(), _del: new Set() }),
       mprev: () => this._show("month", { _month: plus(`${this._month}-01`, -1).slice(0, 7) }),
       mnext: () => this._show("month", { _month: plus(`${this._month}-01`, 32).slice(0, 7) }),
       dday: () => {
@@ -561,11 +559,15 @@ class AgendaCard extends HTMLElement {
     const now = Date.now(), today = day === this._today;
     const on = (this._items() || []).filter((i) => isOn(i, day));
     const dog = on.find((i) => i.type === "daycare");
-    const shown = on.filter((i) => i.type !== "daycare" && (all || !isPast(i, now)));
-    const pets = (dog?.daycare.pets || this._data.daycare?.pets || []).join(" en ");
-    const pill = dog && (!all || day < this._today) ? `<span class="pill ${dog.daycare.requested ? "ask" : ""}">${PAW}${esc(`${pets} opvang`.trim())}${dog.daycare.requested ? " · wacht" : ""}</span>` : "";
+    const shown = on.filter((i) => i.type !== "daycare" && (all || !isPast(i, now))).sort((a, b) => Number(b.all_day) - Number(a.all_day));
     const none = today && on.some((i) => i.type !== "daycare") ? "Niets meer vandaag" : "Geen afspraken";
-    return `<div class="day"><h3>${dayName(day, this._today)}${pill}</h3>${blocks(shown).map((b) => this._block(b, day, now)).join("") || `<div class="none">${none}</div>`}</div>`;
+    return `<div class="day"><h3>${dayName(day, this._today)}</h3>${dog || (all && day >= this._today && this._data.daycare) ? this._dogRow(dog, day) : ""}${blocks(shown).map((b) => this._block(b, day, now)).join("") || (dog ? "" : `<div class="none">${none}</div>`)}</div>`;
+  }
+  /** Daycare takes the whole day, so it comes first. Tapping opens the month, also on a day without daycare. */
+  _dogRow(dog, day) {
+    const { pets, requested } = dog?.daycare || {}, name = (pets || this._data.daycare?.pets || []).join(" en ");
+    const text = dog ? cap(`${name} opvang`.trim()) : `Geen opvang${name && ` voor ${name}`}`;
+    return `<button class="r dogday ${!dog ? "no" : requested ? "ask" : ""}" data-a="month" data-k="${day}" aria-label="${esc(text)}${requested ? ", nog niet bevestigd" : ""}. Open de kalender"><time class="w">${dog ? "hele dag" : ""}</time><div class="ic">${PAW}</div><div class="x"><div class="n">${esc(text)}${requested ? ` <small>· nog niet bevestigd</small>` : ""}</div></div>${ICON.next}</button>`;
   }
   /** An appointment with the way there and back as small lines around it. */
   _block({ item, there, back }, day, now) {
@@ -639,7 +641,6 @@ class AgendaCard extends HTMLElement {
       const list = classes ? `<button class="link" data-a="classes">Rooster per club</button>` : "";
       out += `<div class="plan"><h4>Suggesties</h4>${this._error && this._items() ? `<p class="msg err" role="alert" style="margin:0;padding:0 16px 6px">${esc(this._error)}</p>` : ""}${rows}${missing}<div class="links">${more}${list}</div></div>`;
     }
-    if (this._data.daycare) out += `<div class="plan dogs">${this._dogButton(day)}</div>`;
     return out;
   }
   /** Show at once that a suggestion is in the calendar, or no longer; the service tells it again a moment later. */
@@ -671,13 +672,6 @@ class AgendaCard extends HTMLElement {
     const text = c.clubs.length === 1 ? [club(c.clubs[0].name), c.clubs[0].room, c.clubs[0].teacher].filter(Boolean).join(" · ") : c.clubs.map((v) => club(v.name)).join(" of ");
     return `<button class="r fit" data-a="gym" data-k="${key}"><time>${clock(c.start)}<span>${clock(c.end)}</span></time><div class="ic">${ICON.class}</div><div class="x"><div class="n">${esc(c.name)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(c)}</div></button>`;
   }
-  /** Filled: daycare on this day. Tapping always opens the month. */
-  _dogButton(day) {
-    const dog = this._items()?.find((i) => i.type === "daycare" && isOn(i, day)), waits = dog?.daycare.requested;
-    const name = `Dagopvang ${(dog?.daycare.pets || this._data.daycare.pets).join(" en ")}`.trim();
-    return `<button data-a="month" class="${dog ? "on" : ""}" aria-label="${esc(name)}, ${waits ? "aangevraagd" : dog ? "geboekt" : "niet geboekt"}. Open de kalender">${PAW}${esc(name)}${waits ? " · wacht" : ""}</button>`;
-  }
-
   // --- one item --------------------------------------------------------------------------------------------
 
   _head(title) { return `<div class="top sub"><button class="ib" data-a="back" aria-label="Terug">${ICON.back}</button><b>${esc(title)}</b></div>`; }
