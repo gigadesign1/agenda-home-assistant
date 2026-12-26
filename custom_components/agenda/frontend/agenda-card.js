@@ -39,6 +39,8 @@ export function endDay(item) {
   return clock(item.end) === "00:00" && item.end > item.start ? last : plus(last, 1);
 }
 export const isOn = (item, day) => item.start.slice(0, 10) <= day && endDay(item) > day;
+/** Not certain yet, such as a delivery that is not ordered. */
+export const isMaybe = (i) => i.type === "appointment" && i.status === "tentative";
 export const isPast = (item, now) => (item.all_day ? item.end <= local(now).slice(0, 10) : Date.parse(item.end) <= now);
 
 /** The start and end time to show on one day. */
@@ -116,7 +118,7 @@ p{margin:0}
 .week .now b{color:var(--card-background-color,#fff);background:var(--tx);border-radius:10px;padding:0 6px}
 .week .dog{background:rgba(42,183,196,.2)}.week .ask{border:1.5px dashed var(--dd)}
 .week [aria-pressed=true]{background:rgba(127,127,127,.28);border:1.5px solid var(--tx)}
-.week i{display:flex;gap:3px;height:6px;margin-top:4px}.week u{width:6px;height:6px;border-radius:50%;background:var(--so)}
+.week i{display:flex;gap:3px;height:6px;margin-top:4px}.week u{width:6px;height:6px;border-radius:50%;background:var(--so)}.week u.maybe{box-sizing:border-box;background:none;border:1.5px solid var(--c,var(--so))}
 u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;border-radius:1px!important}:host([dark]) u.trip{background:var(--ns)!important}
 .day{border-top:1px solid var(--li);padding:8px 0 6px}
 .day h3{margin:0;padding:0 16px 2px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;min-height:26px;gap:8px}
@@ -130,6 +132,7 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}.fit.other .ic{box-shadow:inset 0 0 0 1.5px var(--so);color:var(--so)}
 .x{flex:1}.x>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.n{font-size:15px;font-weight:500}.m{font-size:13px;color:var(--so)}
 .p{flex:none;font-size:13px;color:var(--so);text-align:right}.p b{color:var(--tx);font-weight:700}
+.maybe .ic{background:none;border:1.5px dashed var(--c,var(--so));color:var(--so)}.maybe time,.maybe .n{color:var(--so);font-weight:400}
 .past{opacity:.45}.busy .p{color:var(--tx);font-weight:500}
 .gone .n{text-decoration:line-through}.bad{color:var(--red)!important;font-weight:500}
 .none{padding:4px 16px 6px;font-size:14px;color:var(--so)}
@@ -189,7 +192,7 @@ select option{color:#111;background:#fff}
 `;
 
 const off = (yes) => (yes ? "disabled" : "");
-const SOURCES = { calendars: "iCloud", classes: "SportCity", daycare: "DoggyDoggy", trips: "NS", meetings: "de suggesties", work: "de werkagenda" };
+const SOURCES = { calendars: "iCloud", classes: "SportCity", daycare: "DoggyDoggy", trips: "NS", meetings: "de suggesties", work: "de werkagenda", picnic: "Picnic" };
 
 class AgendaCard extends HTMLElement {
   static getStubConfig() { return {}; }
@@ -475,9 +478,11 @@ class AgendaCard extends HTMLElement {
   }
   _foot() {
     const { connected, sources, live } = this._data;
-    const bad = Object.entries(sources).filter(([, s]) => !s.ok).map(([k]) => SOURCES[k]).filter(Boolean);
+    const login = sources.picnic?.login === false; // it stays like this until you log in again
+    const bad = Object.entries(sources).filter(([k, s]) => !s.ok && !(k === "picnic" && login)).map(([k]) => SOURCES[k]).filter(Boolean);
     const text = !connected ? "Geen verbinding met de agendaserver. Dit is de laatst bekende agenda."
       : bad.length ? `Nu niet bereikbaar: ${bad.join(", ")}. Dit is wat het laatst bekend was.`
+      : login ? "Picnic vraagt om opnieuw inloggen. Tot dan volgt je agenda de bezorging niet."
       : !live ? "Alleen lezen: wijzigen staat nog uit." : "";
     return text && `<div class="foot">${text}</div>`;
   }
@@ -495,8 +500,8 @@ class AgendaCard extends HTMLElement {
     return [0, 1, 2, 3, 4, 5, 6].map((n) => {
       const day = plus(base, n), p = parts(day), on = items.filter((i) => isOn(i, day));
       const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k));
-      const colors = new Set(on.filter((i) => i.type === "appointment").map((i) => this._color(i.calendar)));
-      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => `<u${c ? ` style="background:${c}"` : ""}></u>`)].slice(0, 5);
+      const own = on.filter((i) => i.type === "appointment"), colors = new Set(own.map((i) => this._color(i.calendar)));
+      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => (own.some((i) => !isMaybe(i) && this._color(i.calendar) === c) ? `<u${c ? ` style="background:${c}"` : ""}></u>` : `<u class="maybe"${c ? ` style="--c:${c}"` : ""}></u>`))].slice(0, 5);
       const says = [longDay(day), dog && "opvang", kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
       return `<button data-a="day"${away} data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""} ${dog ? (dog.daycare.requested ? "ask" : "dog") : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dots.join("")}</i></button>`;
     }).join("");
@@ -529,7 +534,7 @@ class AgendaCard extends HTMLElement {
     return `<div class="day"><h3>${dayName(day, this._today)}${pill}</h3>${shown.map((i) => this._row(i, day, now)).join("") || `<div class="none">${none}</div>`}</div>`;
   }
   _row(i, day, now) {
-    const past = isPast(i, now), busy = !past && !i.all_day && Date.parse(i.start) <= now, t = i.trip, c = i.class;
+    const past = isPast(i, now), maybe = isMaybe(i), busy = !past && !maybe && !i.all_day && Date.parse(i.start) <= now, t = i.trip, c = i.class;
     if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
     const [from, to] = hours(i, day);
     let title = i.title, text = i.place || "", right = busy ? "nu" : "", gone = false, late = "";
@@ -547,8 +552,8 @@ class AgendaCard extends HTMLElement {
       if (c.club) text = [club(c.club), c.room, c.teacher].filter(Boolean).join(" · ");
       if (c.status === "CANCELED") [right, gone] = [`<span class="bad">Geannuleerd</span>`, true];
     }
-    const color = i.type === "appointment" && this._color(i.calendar), paint = color ? ` style="background:${color};color:${inkOn(color)}"` : "";
-    return `<button class="r ${i.type} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic"${paint}>${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${late}${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
+    const color = i.type === "appointment" && this._color(i.calendar), paint = color ? ` style="${maybe ? `--c:${color}` : `background:${color};color:${inkOn(color)}`}"` : "";
+    return `<button class="r ${i.type} ${maybe ? "maybe" : ""} ${past ? "past" : ""} ${busy ? "busy" : ""} ${gone ? "gone" : ""}" data-a="item" data-k="${i.id}"><time class="${/^\d/.test(from) ? "" : "w"}">${from}<span>${to}</span></time><div class="ic"${paint}>${ICON[i.type]}</div><div class="x"><div class="n">${esc(title)}</div>${text ? `<div class="m">${late}${esc(text)}</div>` : ""}</div><div class="p">${right}</div></button>`;
   }
   /** A trip that starts soon, or is under way, as on the platform. */
   _board(i, now) {
