@@ -95,6 +95,9 @@
       },
       "next_day": {
         "name": "Volgende opvangdag"
+      },
+      "todos_waiting": {
+        "name": "In de wacht"
       }
     },
     "binary_sensor": {

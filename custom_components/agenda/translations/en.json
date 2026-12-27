@@ -95,6 +95,9 @@
       },
       "next_day": {
         "name": "Next daycare day"
+      },
+      "todos_waiting": {
+        "name": "Waiting"
       }
     },
     "binary_sensor": {

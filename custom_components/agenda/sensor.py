@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
 )
-from homeassistant.const import CURRENCY_EURO, UnitOfTime
+from homeassistant.const import CURRENCY_EURO, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_point_in_time, async_track_time_interval
@@ -228,6 +228,42 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     async_add_entities(TripSensor(coordinator, d) for d in TRIP_SENSORS)
     async_add_entities([NextClass(coordinator), NextDaycareDay(coordinator)])
+    added = False
+
+    @callback
+    def add_waiting() -> None:
+        nonlocal added
+        if not added and coordinator.data.get("tasks"):
+            added = True
+            async_add_entities([WaitingTodos(coordinator)])
+
+    add_waiting()
+    entry.async_on_unload(coordinator.async_add_listener(add_waiting))
+
+
+class WaitingTodos(AgendaEntity, SensorEntity):
+    """How many to-dos the phone still has to tick off or add."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AgendaCoordinator) -> None:
+        super().__init__(coordinator, "todos_waiting", "todos", "Herinneringen")
+        self.entity_id = "sensor.herinneringen_in_de_wacht"
+
+    @property
+    def native_value(self) -> int:
+        """The number."""
+        return len((self.coordinator.data.get("tasks") or {"waiting": []})["waiting"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Since when, and when the phone was last heard. No titles: states may be sent elsewhere."""
+        tasks = self.coordinator.data.get("tasks") or {"waiting": [], "failed": [], "at": None}
+        return {
+            "oldest": min((w["since"] for w in tasks["waiting"]), default=None),
+            "failed": len(tasks["failed"]),
+            "phone_seen": tasks["at"],
+        }
 
 
 class TripSensor(TripEntity, SensorEntity):

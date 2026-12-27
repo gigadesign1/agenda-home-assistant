@@ -12,6 +12,10 @@ service, in one card. The service tells Home Assistant when something changes; n
   `class_missing` or `spot_opened`.
 - A message with buttons on your phone when an AI app asks for something that needs your approval.
   Choose the phones under Configure.
+- A to-do list for each list that your phone shares, `todo.herinneringen_*`. Automations can tick items off
+  and, once the app on the phone can do that, add them. Changing and deleting stays in the reminders app.
+  The phone does the real work; `sensor.herinneringen_in_de_wacht` counts what it still has to do, and the
+  event `agenda_todo` tells how it ended (`result` is `done`, `failed` or `dropped`).
 - `binary_sensor.agenda_server`: whether the service can be reached, for a warning when it is down.
 - The card. A day shows suggestions that fit your agenda, such as classes close to where you are
   that day. The service decides which sources there are, and which suggestions can be added to a

@@ -12,6 +12,8 @@ SIGNAL_NEWS = "agenda_news"
 
 # The event that automations use for free spots and canceled classes.
 EVENT_SPORTCITY = "sportcity_event"
+# How ticking off or adding a to-do on the phone ended.
+EVENT_TODO = "agenda_todo"
 
 # How long the connection may be silent; the service gives a sign of life every 25 seconds.
 SILENCE = 60

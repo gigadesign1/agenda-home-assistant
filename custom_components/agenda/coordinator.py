@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import AgendaApi, AgendaAuthError, AgendaConnectionError, AgendaError, News, NoStream
-from .const import DOMAIN, EVENT_SPORTCITY, RETRY_SECONDS, TRIP_GRACE, TRY_STREAM_AGAIN
+from .const import DOMAIN, EVENT_SPORTCITY, EVENT_TODO, RETRY_SECONDS, TRIP_GRACE, TRY_STREAM_AGAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -186,6 +186,9 @@ class AgendaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         if news.kind == "sportcity":
             self._tell_automations(news.data)
+        elif news.kind == "todo":
+            # The service tells this right after the news that the lists changed.
+            self.hass.bus.async_fire(EVENT_TODO, news.data)
         elif news.id > self.data["revision"]:  # otherwise the last answer already had it
             await self._refresh()
         self._cursor = news.id
@@ -214,6 +217,17 @@ class AgendaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Put a suggestion in the calendar."""
         body = {"source": source, "id": suggestion_id, "day": day}
         return await self._async_once("/suggestions/add", body)
+
+    async def async_tick(self, task: str, due: str | None, done: bool) -> None:
+        """Have the phone tick this off, or take that back while the phone doesn't know of it."""
+        await self._async_once("/tasks/tick", {"task": task, "due": due, "done": done})
+
+    async def async_add_todo(
+        self, list_id: str, title: str, notes: str | None, due: str | None
+    ) -> None:
+        """Have the phone add this."""
+        body = {"list": list_id, "title": title, "notes": notes, "due": due}
+        await self._async_once("/tasks/add", body)
 
     async def _async_once(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         """Send something. If the answer gets lost, ask again; the key prevents doing it twice."""
