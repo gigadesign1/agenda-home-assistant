@@ -127,8 +127,8 @@ async def ws_fitting(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any
 
 @_command("suggestions", day=str)
 async def ws_suggestions(coordinator: AgendaCoordinator, msg: dict[str, Any]) -> Any:
-    """What fits on a day, from every source; the ones that suit best are marked."""
-    return await coordinator.api.post("/suggestions", {"day": msg["day"]})
+    """What fits on a day, and apart from that what doesn't."""
+    return await coordinator.api.post("/suggestions", {"day": msg["day"], "busy": True})
 
 
 @_command("complete", text=str, day=str)

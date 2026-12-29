@@ -18,8 +18,10 @@ service, in one card. The service tells Home Assistant when something changes; n
   event `agenda_todo` tells how it ended (`result` is `done`, `failed` or `dropped`).
 - `binary_sensor.agenda_server`: whether the service can be reached, for a warning when it is down.
 - The card. A day shows suggestions that fit your agenda, such as classes close to where you are
-  that day. The service decides which sources there are, and which suggestions can be added to a
-  calendar with one tap.
+  that day. "Toon meer" shows all of them, "Toon alles" also the ones that overlap with something in
+  your agenda and full classes, which you can follow until there is a free spot; there you can choose one kind.
+  The service decides
+  which sources there are, and which suggestions can be added to a calendar with one tap.
 
 If the service can't be reached, everything keeps showing the last known agenda, also after a
 restart of Home Assistant.

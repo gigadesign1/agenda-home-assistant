@@ -88,6 +88,13 @@ export function daycareSummary(add, remove) {
   return [remove.length && `${count(remove.length)} eraf`, add.length && `${count(add.length)} erbij`].filter(Boolean).join(", ");
 }
 
+/** What is planned already at the time of a suggestion, or too close to it. */
+const clash = (s) => {
+  if (!s.overlaps?.length) return "";
+  const names = s.overlaps.map((o) => `${o.title || "een afspraak"} ${clock(o.start)}–${clock(o.end)}`);
+  const few = names.length > 2 ? `${names.slice(0, 2).join(", ")} en nog ${names.length - 2}` : names.join(" en ");
+  return s.tight ? `Krap ${Date.parse(s.overlaps[0].start) < Date.parse(s.start) ? "na" : "voor"} ${few}` : `Overlapt met ${few}`;
+};
 /** Black or white, whichever reads best on this color. */
 export function inkOn(color) {
   const [red, green, blue] = [1, 3, 5].map((n) => (parseInt(color.slice(n, n + 2), 16) / 255) ** 2.2);
@@ -179,7 +186,10 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .b .go{background:var(--dd);color:#06252a;font-weight:700}.b .del{background:#c62839;color:#fff;font-weight:700}.b button:disabled{opacity:.4}
 .b .hint{background:none;min-height:0;padding:0;text-align:left;place-items:start;font-weight:400;color:var(--so)}
 .b.col{flex-direction:column}
-.links{display:flex;justify-content:space-between}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:4px 16px 8px}
+.bar button{min-height:40px;padding:0 13px;border-radius:20px;background:var(--fill);font-size:14px}
+.bar button[aria-pressed=true]{background:var(--sc);color:#1b1b1b;font-weight:600}
+.links{display:flex;flex-wrap:wrap;justify-content:space-between}
 .link{min-height:44px;padding:0 16px;font-size:14px;font-weight:500;color:var(--sct)}
 .msg{font-size:14px;margin:0 0 10px}.msg.err{color:var(--red);margin:10px 0 0}
 .foot{border-top:1px solid var(--li);padding:8px 16px 10px;font-size:13px;color:var(--so)}
@@ -198,13 +208,6 @@ select option{color:#111;background:#fff}
 .two{display:grid;grid-template-columns:3fr 2fr;gap:8px;align-items:end}.two.one{grid-template-columns:1fr}
 .chk{display:flex;align-items:center;gap:10px;color:var(--tx);font-size:15px;min-height:44px}.chk input{width:22px;min-height:22px;height:22px;accent-color:var(--dd)}
 .hints{margin:-4px -16px 0}.hints:empty{display:none}.hints .r{min-height:48px}
-.bar{display:flex;gap:6px;overflow-x:auto;padding:4px 16px 8px;scrollbar-width:none}.bar::-webkit-scrollbar{display:none}
-.bar button{flex:none;min-height:40px;padding:0 13px;border-radius:20px;background:var(--fill);font-size:14px;text-align:center}
-.bar button[aria-pressed=true]{background:var(--sc);color:#1b1b1b;font-weight:600}.bar button:disabled{opacity:.35}
-.bar.days button{padding:0;width:46px;height:48px;border-radius:12px;font-size:13px;line-height:1.25}.bar.days b{display:block;font-size:16px}
-.list{max-height:380px;overflow-y:auto;padding-bottom:6px}
-.list h5{margin:0;padding:10px 16px 2px;font-size:13px;font-weight:700;color:var(--sct)}
-.clash{opacity:.55}
 .row{display:flex;align-items:center}.row .r{flex:1;min-width:0;padding-right:8px}.row .ib{margin-right:6px}.in{flex:none;padding-right:16px;font-size:13px;color:var(--so)}
 .bell[aria-pressed=true]{color:var(--sct);background:rgba(247,181,44,.2)}
 .wait{min-height:120px;display:grid;place-items:center;color:var(--so);font-size:14px;padding:16px;text-align:center}
@@ -281,7 +284,7 @@ class AgendaCard extends HTMLElement {
     if (data.ready) {
       this._data = data;
       this._weeks = {}; // other weeks may have changed too
-      for (const key of Object.keys(this._cache)) if (/^(fitting|suggestions|classes)/.test(key)) this._cache[key].at = 0;
+      for (const key of Object.keys(this._cache)) if (key.startsWith("suggestions")) this._cache[key].at = 0;
       if (this._view === "home" || this._view === "day") this._need();
     }
     this._refresh();
@@ -325,7 +328,6 @@ class AgendaCard extends HTMLElement {
   }
   _show(view, more = {}) { Object.assign(this, { _view: view, _step: null, _error: null, ...more }); this._draw(); }
   _back() {
-    if (this._view === "gym" && this._from === "classes") return this._show("classes");
     if (this._view === "suggestion" && this._from === "form") return this._show("form", { _from: null });
     if (this._open) this._show("day", { _item: null, _from: null });
     else { this._home(); this._draw(); }
@@ -369,7 +371,6 @@ class AgendaCard extends HTMLElement {
         const s = this._found[key] || this._chosen, day = (s.begins || s.start).slice(0, 10);
         this._send({ kind: "add" }, `Toegevoegd: ${s.title}.`, () => this._mark(s, true), () => this._ws("add_suggestion", { source: s.source, suggestion_id: s.id, day }));
       },
-      gym: () => this._show("gym", { _gym: this._gyms[key], _from: this._view }),
       add: () => this._form(null),
       edit: () => this._form(this._item),
       step: () => { this._step = key; this._error = null; this._draw(); },
@@ -378,11 +379,9 @@ class AgendaCard extends HTMLElement {
       undo: () => this._send({ kind: "undo", change: this._told.undo }, "Ongedaan gemaakt.", () => this._planned && this._mark(this._planned, false)),
       yes: () => this._decide(key, true),
       no: () => this._decide(key, false),
-      more: () => { this._more = this._more === key ? null : key; this._draw(); },
-      classes: () => this._show("classes", { _club: null, _day: this._open && this._open < plus(this._today, CLASS_DAYS) ? this._open : this._today }),
-      club: () => { this._club = key || null; this._draw(); },
-      cday: () => { if (this._club) { this._day = key; this._draw(); } else this._jump(key); },
-      watch: () => this._watch(this._gyms[key]),
+      more: () => { this._more = { day: this._open, what: key }; this._draw(); },
+      kind: () => { this._more.kind = key; this._draw(); },
+      watch: () => this._watch(this._found[key]),
       month: () => this._show("month", { _month: (key || this._open || plus(this._today, 2)).slice(0, 7), _add: new Set(), _del: new Set() }),
       mprev: () => this._show("month", { _month: plus(`${this._month}-01`, -1).slice(0, 7) }),
       mnext: () => this._show("month", { _month: plus(`${this._month}-01`, 32).slice(0, 7) }),
@@ -431,10 +430,6 @@ class AgendaCard extends HTMLElement {
     }
     this._busy = false;
     this._draw();
-  }
-  _jump(day) {
-    const box = this.shadowRoot.querySelector(".list"), head = box?.querySelector(`[data-day="${day}"]`);
-    if (head) box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top;
   }
 
   // --- swiping through the weeks -----------------------------------------------------------------------
@@ -489,14 +484,10 @@ class AgendaCard extends HTMLElement {
       this.shadowRoot.addEventListener("input", (e) => this._view === "form" && e.target.name === "title" && this._typed(e.target.value));
     }
     const card = this.shadowRoot.querySelector("ha-card");
-    const at = this.shadowRoot.activeElement?.dataset, scroll = [...card.querySelectorAll(".bar,.list")].map((e) => [e.scrollLeft, e.scrollTop]);
+    const at = this.shadowRoot.activeElement?.dataset;
     this._moving = this._late = false;
-    const same = this._drawn === this._view;
-    this._drawn = this._view;
-    this._gyms = {};
     this._found = {};
     card.innerHTML = this._data ? this._banner() + this[`_${this._view}View`]() : `<div class="wait">${this._missing ? "De agenda is nu niet beschikbaar in Home Assistant." : "Agenda ophalen…"}</div>`;
-    if (same) [...card.querySelectorAll(".bar,.list")].forEach((e, i) => { if (scroll[i]) [e.scrollLeft, e.scrollTop] = scroll[i]; });
     this._align();
     if (at?.a) [...card.querySelectorAll(`[data-a="${at.a}"]`)].find((e) => e.dataset.k === at.k)?.focus({ preventScroll: true });
   }
@@ -628,49 +619,59 @@ class AgendaCard extends HTMLElement {
     let out = "";
     if (classes || meetings) {
       const { value, error } = this._ask("suggestions", { day });
-      const all = (value?.suggestions || []).filter((s) => Date.parse(s.start) > Date.now());
-      const best = all.filter((s) => s.best), open = this._more === day, rest = all.length - best.length;
+      const ahead = (list) => (list || []).filter((s) => Date.parse(s.start) > Date.now());
+      const fits = ahead(value?.suggestions), busy = ahead(value?.busy), best = fits.filter((s) => s.best);
+      const rest = fits.length - best.length, wish = this._more?.day === day ? this._more.what : "";
+      const open = wish === "all" && busy.length ? "all" : wish && rest ? "more" : "";
+      const all = [...fits, ...busy].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
       const names = Object.fromEntries((value?.sources || []).map((s) => [s.id, s.name]));
-      const shown = open ? all : best, many = new Set(all.map((s) => s.source)).size > 1;
+      const kinds = (value?.sources || []).filter((v) => all.some((s) => s.source === v.id));
+      const kind = open === "all" && kinds.length > 1 && kinds.some((v) => v.id === this._more.kind) ? this._more.kind : "";
+      const shown = open === "all" ? all.filter((s) => !kind || s.source === kind) : open ? fits : best, many = new Set(all.map((s) => s.source)).size > 1;
       const down = (value?.sources || []).filter((s) => s.ok === false).map((s) => s.name);
       const unknown = classes && day >= plus(this._today, CLASS_DAYS) ? "Het rooster van SportCity is dan nog niet bekend" : "";
-      const none = rest ? "Niets wat je meestal doet" : unknown || "Niets gevonden dat past";
+      const none = rest ? "Niets wat je meestal doet" : unknown || (busy.length ? "Geen suggesties in je vrije tijd" : "Niets gevonden dat past");
       const rows = value ? shown.map((s) => this._suggestion(s, names[s.source], many)).join("") || (down.length ? "" : `<div class="none">${none}</div>`) : `<div class="none">${error ? esc(error) : "Suggesties zoeken…"}</div>`;
       const missing = down.length ? `<div class="none">Nu niet bereikbaar: ${esc(down.join(", "))}</div>` : "";
-      const more = rest ? `<button class="link" data-a="more" data-k="${day}" aria-expanded="${open}">${open ? "Toon minder" : `Toon meer (${rest})`}</button>` : "";
-      const list = classes ? `<button class="link" data-a="classes">Rooster per club</button>` : "";
-      out += `<div class="plan"><h4>Suggesties</h4>${this._error && this._items() ? `<p class="msg err" role="alert" style="margin:0;padding:0 16px 6px">${esc(this._error)}</p>` : ""}${rows}${missing}<div class="links">${more}${list}</div></div>`;
+      const choice = (id, name) => `<button data-a="kind" data-k="${esc(id)}" aria-pressed="${kind === id}">${esc(name)}</button>`;
+      const bar = open === "all" && kinds.length > 1 ? `<div class="bar" role="group" aria-label="Soort">${choice("", "Alles")}${kinds.map((v) => choice(v.id, v.name)).join("")}</div>` : "";
+      const button = (what, text) => `<button class="link" data-a="more" data-k="${what}">${text}</button>`;
+      const more = (open ? button("", "Toon minder") : rest ? button("more", `Toon meer (${rest})`) : "") + (busy.length && open !== "all" ? button("all", `Toon alles (${all.length - (open ? fits : best).length})`) : "");
+      out += `<div class="plan"><h4>Suggesties</h4>${this._error && this._items() ? `<p class="msg err" role="alert" style="margin:0;padding:0 16px 6px">${esc(this._error)}</p>` : ""}${bar}${rows}${missing}<div class="links">${more}</div></div>`;
     }
     return out;
   }
   /** Show at once that a suggestion is in the calendar, or no longer; the service tells it again a moment later. */
   _mark(s, added) {
     this._planned = added ? s : null;
-    for (const { value } of Object.values(this._cache)) for (const v of value?.suggestions || []) if (v.source === s.source && v.id === s.id) v.added = added;
+    for (const { value } of Object.values(this._cache)) for (const v of [...(value?.suggestions || []), ...(value?.busy || [])]) if (v.source === s.source && v.id === s.id) v.added = added;
   }
   _suggestion(s, name, many) {
     const key = `${s.source}|${s.id}`, own = s.source === "sportcity";
     this._found[key] = { ...s, name };
     const text = [begins(s), far(s.distance), s.place, many && !own && name].filter(Boolean).join(" · ");
+    const planned = clash(s), on = this._follows(s), bell = this._bell(s, on);
     const plus = s.added ? `<span class="in">Toegevoegd</span>` : s.can_add ? `<button class="ib" data-a="plan" data-k="${esc(key)}" ${off(this._busy)} aria-label="Zet ${esc(s.title)} om ${clock(s.begins || s.start)} in je agenda">${ICON.plus}</button>` : "";
-    const row = `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(s)}</div></button>`;
-    return plus ? `<div class="row">${row}${plus}</div>` : row;
+    const row = `<button class="r fit ${own ? "" : "other"}" data-a="suggestion" data-k="${esc(key)}"><time>${clock(s.start)}<span>${s.end ? clock(s.end) : ""}</span></time><div class="ic">${ICON[own ? "class" : "group"]}</div><div class="x"><div class="n">${esc(s.title)}</div><div class="m">${esc(text)}</div>${planned ? `<div class="m">${esc(planned)}</div>` : ""}</div><div class="p ${s.full ? "bad" : ""}">${spotsText(s)}</div></button>`;
+    return plus || bell ? `<div class="row">${row}${plus}${bell}</div>` : row;
+  }
+  _follows(s) { return s.source === "sportcity" && this._data.watched.includes(s.id); }
+  /** For a full class: tell when there is a free spot. */
+  _bell(s, on) {
+    if (!s.club_id || !(on || (s.full && this._data.live))) return "";
+    return `<button class="ib bell" data-a="watch" data-k="${esc(`${s.source}|${s.id}`)}" aria-pressed="${on}" aria-label="${on ? `Stop met volgen van ${esc(s.title)}` : `Waarschuw als er een plek vrijkomt bij ${esc(s.title)}`}">${ICON.bell}</button>`;
   }
   _suggestionView() {
-    const now = this._ask("suggestions", { day: (this._chosen.begins || this._chosen.start).slice(0, 10) }).value?.suggestions.find((v) => v.source === this._chosen.source && v.id === this._chosen.id);
-    const s = { ...this._chosen, ...now }, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
+    const { value } = this._ask("suggestions", { day: (this._chosen.begins || this._chosen.start).slice(0, 10) });
+    const now = [...(value?.suggestions || []), ...(value?.busy || [])].find((v) => v.source === this._chosen.source && v.id === this._chosen.id);
+    // Found again in the other list, it may fit now.
+    const s = { ...this._chosen, ...(now && { overlaps: null }), ...now }, own = s.source === "sportcity", kv = (name, value) => (value ? `<div class="kv"><small>${name}</small>${esc(value)}</div>` : "");
     const time = s.end ? when({ ...s, all_day: false }) : `${cap(longDay(s.start.slice(0, 10)))}, ${clock(s.start)}`;
     const from = s.near === "thuis" ? "huis" : s.near;
     const link = own ? inSportCity(s.id, false) : nice(s.link) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">Meer informatie</a>` : "";
     const plan = s.can_add && !s.added ? `<button class="go" data-a="plan" data-k="${esc(`${s.source}|${s.id}`)}" ${off(this._busy)}>${this._busy ? "Toevoegen…" : "Zet in agenda"}</button>` : "";
     const error = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${[time, begins(s)].filter(Boolean).join(" · ")}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${error}${link || plan ? `<div class="b">${link}${plan}</div>` : ""}${s.added ? `<p class="m">Deze staat in je agenda.</p>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
-  }
-  _fit(c) {
-    const key = c.clubs[0].id;
-    this._gyms[key] = c;
-    const text = c.clubs.length === 1 ? [club(c.clubs[0].name), c.clubs[0].room, c.clubs[0].teacher].filter(Boolean).join(" · ") : c.clubs.map((v) => club(v.name)).join(" of ");
-    return `<button class="r fit" data-a="gym" data-k="${key}"><time>${clock(c.start)}<span>${clock(c.end)}</span></time><div class="ic">${ICON.class}</div><div class="x"><div class="n">${esc(c.name)}</div><div class="m">${esc(text)}</div></div><div class="p">${spotsText(c)}</div></button>`;
+    return `${this._head(s.name || "Suggestie")}<div class="pad"><h3>${esc(s.title)}</h3><p class="m">${[time, begins(s)].filter(Boolean).join(" · ")}</p>${s.end ? "" : `<p class="msg">De eindtijd is niet bekend. Er is gerekend met anderhalf uur.</p>`}${kv("Al gepland", clash(s))}${kv("Plaats", s.place)}${s.address !== s.place ? kv("Adres", s.address) : ""}${kv(own ? "Zaal en docent" : "Bijzonderheden", s.detail)}${s.spots != null ? kv("Vrije plekken", String(s.spots)) : ""}${s.distance != null ? kv("Afstand", `${far(s.distance)} van ${from}, hemelsbreed`) : ""}${error}${link || plan ? `<div class="b">${link}${plan}</div>` : ""}${s.added ? `<p class="m">Deze staat in je agenda.</p>` : ""}${own ? `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>` : ""}</div>`;
   }
   // --- one item --------------------------------------------------------------------------------------------
 
@@ -841,48 +842,6 @@ class AgendaCard extends HTMLElement {
       this._view = this._open ? "day" : "home";
       this._need();
     });
-  }
-
-  // --- classes --------------------------------------------------------------------------------------------
-
-  _classesView() {
-    const head = this._head("Lessen"), { value: clubs, error } = this._ask("clubs", {});
-    if (!clubs) return `${head}<div class="wait">${error ? esc(error) : "Lessen ophalen…"}</div>`;
-    const chip = (id, name) => `<button data-a="club" data-k="${esc(id)}" aria-pressed="${(this._club || "") === id}">${esc(name)}</button>`;
-    const fit = this._club ? null : this._ask("fitting", { from: this._today, to: plus(this._today, CLASS_DAYS - 1) });
-    const picks = fit?.value?.filter((c) => Date.parse(c.start) > Date.now());
-    const days = Array.from({ length: CLASS_DAYS }, (_, n) => plus(this._today, n)).map((day) => {
-      const p = parts(day), none = !this._club && !picks?.some((c) => c.start.startsWith(day));
-      return `<button data-a="cday" data-k="${day}" aria-pressed="${Boolean(this._club) && this._day === day}" aria-label="${longDay(day)}" ${off(none)}>${day === this._today ? "nu" : WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b></button>`;
-    });
-    return `${head}<div class="bar">${chip("", "Voor jou")}${clubs.map((c) => chip(c.id, club(c.name))).join("")}</div><div class="bar days">${days.join("")}</div>${this._club ? this._clubDay() : this._forYou(fit, picks)}`;
-  }
-  _forYou(fit, picks) {
-    if (!picks) return `<div class="wait">${fit.error ? esc(fit.error) : "Lessen zoeken die in je agenda passen…"}</div>`;
-    if (!picks.length) return `<div class="wait">Geen vrije lessen gevonden die in je agenda passen. Kies een club om alles te zien.</div>`;
-    let day = "", out = "";
-    for (const c of picks) {
-      if (c.start.slice(0, 10) !== day) { day = c.start.slice(0, 10); out += `<h5 data-day="${day}">${dayName(day, this._today)}</h5>`; }
-      out += this._fit(c);
-    }
-    return `<div class="list">${out}</div>`;
-  }
-  _clubDay() {
-    const { value, error } = this._ask("classes", { club: this._club, day: this._day });
-    if (!value) return `<div class="wait">${error ? esc(error) : "Lessen ophalen…"}</div>`;
-    const rows = value.filter((c) => Date.parse(c.start) > Date.now()).map((c) => {
-      this._gyms[c.id] = { ...c, clubs: [{ id: c.id, club_id: c.club_id, name: c.club, teacher: c.teacher, room: c.room, spots: c.spots }] };
-      const gone = c.status === "CANCELED", full = !gone && (c.status === "FULL" || c.spots === 0), clash = c.clash && !c.booked, on = this._data.watched.includes(c.id);
-      const text = c.booked ? "Geboekt" : clash ? `Tijdens ${c.clash}` : [c.room, c.teacher].filter(Boolean).join(" · ");
-      const bell = (full && !c.booked && this._data.live) || on ? `<button class="ib bell" data-a="watch" data-k="${c.id}" aria-pressed="${on}" aria-label="${on ? `Stop met volgen van ${esc(c.name)}` : `Waarschuw als er een plek vrijkomt bij ${esc(c.name)}`}">${ICON.bell}</button>` : "";
-      return `<div class="row ${gone ? "gone" : ""} ${clash ? "clash" : ""}"><button class="r ${c.booked ? "class" : "fit"}" data-a="gym" data-k="${c.id}"><time>${clock(c.start)}<span>${clock(c.end)}</span></time><div class="ic">${ICON.class}</div><div class="x"><div class="n">${esc(c.name)}</div><div class="m">${esc(text)}</div></div><div class="p ${gone || full ? "bad" : ""}">${spotsText(c)}</div></button>${bell}</div>`;
-    });
-    return rows.length ? `<div class="list">${rows.join("")}</div>` : `<div class="wait">Geen lessen meer op deze dag</div>`;
-  }
-  _gymView() {
-    const c = this._gym;
-    const each = c.clubs.map((v) => `<div class="kv"><small>${esc(v.name)}</small>${esc([v.room, v.teacher, spotsText({ status: c.status, spots: v.spots })].filter(Boolean).join(" · "))}</div><div class="b" style="margin-bottom:12px">${inSportCity(v.id, c.booked)}</div>`);
-    return `${this._head("Les")}<div class="pad"><h3>${esc(c.name)}</h3><p class="m">${when({ ...c, all_day: false })}</p>${c.clash && !c.booked ? `<p class="msg">Valt samen met ${esc(c.clash)}.</p>` : ""}${c.done ? `<p class="msg">Deze les heb je de laatste tijd ${c.done}× gedaan of geboekt.</p>` : ""}${each.join("")}${c.booked ? "" : `<p class="m">Na het boeken staat de les vanzelf in je agenda.</p>`}</div>`;
   }
 
   // --- the daycare month ---------------------------------------------------------------------------------
