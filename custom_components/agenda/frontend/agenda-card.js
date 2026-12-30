@@ -110,8 +110,9 @@ const inSportCity = (id, booked) => {
     : `<p class="hint">${text} kan in de SportCity-app op je telefoon.</p>`;
 };
 
+const WARNING = { moved: "Gewijzigd", twice: "Staat dubbel" };
 /** A birthday or milestone of somebody on your list; the card draws its own icon. */
-export const personText = ({ person: p, title }) => (p.kind !== "birthday" ? title : p.count === null ? `${p.name} is jarig` : `${p.name} wordt ${p.count}`);
+export const personText = ({ person: p, title }) => (p.kind !== "birthday" ? title.replace(/^🏅 /u, "") : p.count === null ? `${p.name} is jarig` : `${p.name} wordt ${p.count}`);
 
 // --- drawings ---------------------------------------------------------------------------------------
 const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -127,7 +128,7 @@ const ICON = {
   ebike: line('<path d="M13 3L6 13h5l-1 8 8-11h-6z"/>'),
   car: line('<path d="M4 16v-3l2-6h12l2 6v5H4zM4 13h16M7 18v2M17 18v2M7.500 15.500h.01M16.500 15.500h.01"/>'),
   birthday: line('<path d="M4 20h16M5 20v-7h14v7M5 16.500c2.300 1.500 4.700 1.500 7 0s4.700-1.500 7 0M12 13V9M12 5.500v.01"/>'),
-  milestone: line('<path d="M12 4l2.500 5 5.500.800-4 3.900.900 5.500-4.900-2.600-4.900 2.600.900-5.500-4-3.900 5.500-.800z"/>'),
+  milestone: line('<circle cx="12" cy="15.500" r="5"/><path d="M9.500 11L6 3h4l2 4.500L14 3h4l-3.500 8M12 14v3"/>'),
   back: line('<path d="M15 5l-7 7 7 7"/>'),
   next: line('<path d="M9 5l7 7-7 7"/>'),
 };
@@ -588,7 +589,7 @@ class AgendaCard extends HTMLElement {
       if (!there) text.push(`${f?.to === "Thuis" ? "thuis" : "aan"} ${clock(i.end)}`);
     }
     const busy = !past && Date.parse(i.start) <= now;
-    const right = i.warning ? `<span class="bad">${i.warning.kind === "moved" ? "Gewijzigd" : "Vervallen?"}</span>` : t?.status === "CANCELLED" ? `<span class="bad">Rijdt niet</span>` : f?.recheck ? "Reistijd nakijken" : t?.track && !past ? `spoor ${esc(t.track)}` : busy ? "nu" : "";
+    const right = i.warning ? `<span class="bad">${WARNING[i.warning.kind] || "Vervallen?"}</span>` : t?.status === "CANCELLED" ? `<span class="bad">Rijdt niet</span>` : f?.recheck ? "Reistijd nakijken" : t?.track && !past ? `spoor ${esc(t.track)}` : busy ? "nu" : "";
     return `<button class="tr ${way} ${past ? "past" : ""}" data-a="item" data-k="${i.id}" title="${esc(i.title)}"><time>${clock(i.start)}</time><i>${ICON[f?.mode] || ICON.trip}</i><span class="x">${text.join(" · ")}</span><span class="p">${right}</span></button>`;
   }
   _row(i, day, now) {
@@ -596,7 +597,7 @@ class AgendaCard extends HTMLElement {
     if (t?.departs && !past && minutesTo(t.leave || i.start, now) <= BOARD_FROM) return this._board(i, now);
     const [from, to] = hours(i, day);
     let title = i.title, text = [begins(i), i.place].filter(Boolean).join(" · "), right = busy ? "nu" : "", gone = false, late = "";
-    if (i.warning) right = `<span class="bad">${i.warning.kind === "moved" ? "Gewijzigd" : "Vervallen?"}</span>`;
+    if (i.warning) right = `<span class="bad">${WARNING[i.warning.kind] || "Vervallen?"}</span>`;
     if (t?.to) {
       title = `Naar ${t.to}`;
       text = `${t.departs} van ${station(t.from)}${t.via?.length ? ` via ${t.via.map(station).join(" en ")}` : ""} · aan ${t.arrives}`;
