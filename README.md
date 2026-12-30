@@ -17,6 +17,8 @@ service, in one card. The service tells Home Assistant when something changes; n
   The phone does the real work; `sensor.herinneringen_in_de_wacht` counts what it still has to do, and the
   event `agenda_todo` tells how it ended (`result` is `done`, `failed` or `dropped`).
 - `binary_sensor.agenda_server`: whether the service can be reached, for a warning when it is down.
+- Birthdays and milestones of the people on your own list, as whole days on top. The list itself stays
+  on the service and the phones.
 - The card. A day shows suggestions that fit your agenda, such as classes close to where you are
   that day. "Toon meer" shows all of them, "Toon alles" also the ones that overlap with something in
   your agenda and full classes, which you can follow until there is a free spot; there you can choose one kind.

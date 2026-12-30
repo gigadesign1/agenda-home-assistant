@@ -98,7 +98,7 @@ class AgendaCalendar(CoordinatorEntity[AgendaCoordinator], CalendarEntity):
     def _items(self) -> list[dict[str, Any]]:
         calendar = self._calendar()
         name = calendar["name"] if calendar else None
-        return [i for i in self.coordinator.data["items"] if i["calendar"] == name]
+        return [i for i in self.coordinator.data["items"] if name and i["calendar"] == name]
 
     @property
     def event(self) -> CalendarEvent | None:

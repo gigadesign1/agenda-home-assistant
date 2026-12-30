@@ -110,6 +110,9 @@ const inSportCity = (id, booked) => {
     : `<p class="hint">${text} kan in de SportCity-app op je telefoon.</p>`;
 };
 
+/** A birthday or milestone of somebody on your list; the card draws its own icon. */
+export const personText = ({ person: p, title }) => (p.kind !== "birthday" ? title : p.count === null ? `${p.name} is jarig` : `${p.name} wordt ${p.count}`);
+
 // --- drawings ---------------------------------------------------------------------------------------
 const line = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -123,6 +126,8 @@ const ICON = {
   bike: line('<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h6l2 8M10 8l3 8h-7M9 8h2M15 5h2"/>'),
   ebike: line('<path d="M13 3L6 13h5l-1 8 8-11h-6z"/>'),
   car: line('<path d="M4 16v-3l2-6h12l2 6v5H4zM4 13h16M7 18v2M17 18v2M7.500 15.500h.01M16.500 15.500h.01"/>'),
+  birthday: line('<path d="M4 20h16M5 20v-7h14v7M5 16.500c2.300 1.500 4.700 1.500 7 0s4.700-1.500 7 0M12 13V9M12 5.500v.01"/>'),
+  milestone: line('<path d="M12 4l2.500 5 5.500.800-4 3.900.900 5.500-4.900-2.600-4.900 2.600.900-5.500-4-3.900 5.500-.800z"/>'),
   back: line('<path d="M15 5l-7 7 7 7"/>'),
   next: line('<path d="M9 5l7 7-7 7"/>'),
 };
@@ -150,7 +155,7 @@ p{margin:0}
 .week svg{width:13px;height:13px;color:var(--ddt)}.week .ask{opacity:.45}
 .week [aria-pressed=true]{background:rgba(127,127,127,.28);border:1.5px solid var(--tx)}
 .week i{display:flex;gap:3px;height:13px;margin-top:1px;align-items:center}.week u{width:6px;height:6px;border-radius:50%;background:var(--so)}.week u.maybe{box-sizing:border-box;background:none;border:1.5px solid var(--c,var(--so))}
-u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;border-radius:1px!important}:host([dark]) u.trip{background:var(--ns)!important}
+u.class{background:var(--sc)!important}u.person{background:#c2447e!important}u.trip{background:#1d5bbf!important;border-radius:1px!important}:host([dark]) u.trip{background:var(--ns)!important}
 .day{border-top:1px solid var(--li);padding:8px 0 6px}
 .day h3{margin:0;padding:0 16px 2px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;min-height:26px;gap:8px}
 .r{display:flex;width:100%;gap:10px;padding:5px 16px;align-items:center;min-height:44px}
@@ -165,6 +170,7 @@ u.class{background:var(--sc)!important}u.trip{background:#1d5bbf!important;borde
 .trip .x .m{white-space:normal}
 .class .ic{background:var(--sc);color:#1b1b1b}.trip .ic{background:#003082;color:var(--ns)}
 .dogday{width:calc(100% - 16px);margin:0 8px 4px;padding:3px 8px;min-height:36px;border-radius:10px;background:rgba(42,183,196,.2)}.r.dogday time{font-size:12px;white-space:nowrap}.dogday .ic{width:24px;height:24px;margin:0 3px;border-radius:7px;background:#0a8594;color:#fff}.dogday .ic svg{width:16px;height:16px}.dogday>svg{width:18px;height:18px;flex:none;color:var(--so)}.dogday small{font-size:13px;font-weight:400;color:var(--so)}
+.r.dogday.person{background:rgba(194,68,126,.16)}.dogday.person .ic{background:#c2447e}
 .dogday.ask{background:none;outline:1.5px dashed var(--dd);outline-offset:-1.5px}.dogday.ask .ic{background:none;color:var(--ddt)}
 .dogday.no{background:none}.dogday.no .ic{background:none;color:var(--so)}.dogday.no .n{font-size:14px;font-weight:400;color:var(--so)}
 .fit .ic{background:none;box-shadow:inset 0 0 0 1.5px var(--sct);color:var(--sct)}.fit.other .ic{box-shadow:inset 0 0 0 1.5px var(--so);color:var(--so)}
@@ -522,10 +528,10 @@ class AgendaCard extends HTMLElement {
     const base = plus(this._today, week * 7), items = this._items(week) || [], away = week === this._week ? "" : ` tabindex="-1"`;
     return [0, 1, 2, 3, 4, 5, 6].map((n) => {
       const day = plus(base, n), p = parts(day), on = items.filter((i) => isOn(i, day));
-      const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k));
-      const own = on.filter((i) => i.type === "appointment"), colors = new Set(own.map((i) => this._color(i.calendar)));
-      const dots = [...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => (own.some((i) => !isMaybe(i) && this._color(i.calendar) === c) ? `<u${c ? ` style="background:${c}"` : ""}></u>` : `<u class="maybe"${c ? ` style="--c:${c}"` : ""}></u>`))].slice(0, dog ? 4 : 5);
-      const says = [longDay(day), dog && (dog.daycare.requested ? "opvang aangevraagd" : "opvang"), kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
+      const dog = on.find((i) => i.type === "daycare"), kinds = ["trip", "class", "appointment"].filter((k) => on.some((i) => i.type === k && !i.person));
+      const people = on.some((i) => i.person), own = on.filter((i) => i.type === "appointment" && !i.person), colors = new Set(own.map((i) => this._color(i.calendar)));
+      const dots = [...(people ? [`<u class="person"></u>`] : []), ...kinds.filter((k) => k !== "appointment").map((k) => `<u class="${k}"></u>`), ...[...colors].map((c) => (own.some((i) => !isMaybe(i) && this._color(i.calendar) === c) ? `<u${c ? ` style="background:${c}"` : ""}></u>` : `<u class="maybe"${c ? ` style="--c:${c}"` : ""}></u>`))].slice(0, dog ? 4 : 5);
+      const says = [longDay(day), dog && (dog.daycare.requested ? "opvang aangevraagd" : "opvang"), ...on.filter((i) => i.person).map((i) => esc(personText(i))), kinds.includes("trip") && "reis", kinds.includes("class") && "les", kinds.includes("appointment") && "afspraak"].filter(Boolean).join(", ");
       return `<button data-a="day"${away} data-k="${day}" aria-pressed="${this._open === day}" aria-label="${says}" class="${day === this._today ? "now" : ""}">${WEEKDAYS[p.w].slice(0, 2)}<b>${p.d}</b><i>${dog ? PAW.replace("<svg", `<svg class="${dog.daycare.requested ? "ask" : ""}"`) : ""}${dots.join("")}</i></button>`;
     }).join("");
   }
@@ -550,9 +556,13 @@ class AgendaCard extends HTMLElement {
     const now = Date.now(), today = day === this._today;
     const on = (this._items() || []).filter((i) => isOn(i, day));
     const dog = on.find((i) => i.type === "daycare");
-    const shown = on.filter((i) => i.type !== "daycare" && (all || !isPast(i, now))).sort((a, b) => Number(b.all_day) - Number(a.all_day));
-    const none = today && on.some((i) => i.type !== "daycare") ? "Niets meer vandaag" : "Geen afspraken";
-    return `<div class="day"><h3>${dayName(day, this._today)}</h3>${dog || (all && day >= this._today && this._data.daycare) ? this._dogRow(dog, day) : ""}${blocks(shown).map((b) => this._block(b, day, now)).join("") || (dog ? "" : `<div class="none">${none}</div>`)}</div>`;
+    const people = on.filter((i) => i.person).sort((a, b) => a.person.kind.localeCompare(b.person.kind) || a.person.name.localeCompare(b.person.name));
+    const shown = on.filter((i) => i.type !== "daycare" && !i.person && (all || !isPast(i, now))).sort((a, b) => Number(b.all_day) - Number(a.all_day));
+    const none = today && on.some((i) => i.type !== "daycare" && !i.person) ? "Niets meer vandaag" : "Geen afspraken";
+    return `<div class="day"><h3>${dayName(day, this._today)}</h3>${dog || (all && day >= this._today && this._data.daycare) ? this._dogRow(dog, day) : ""}${people.map((i) => this._personRow(i)).join("")}${blocks(shown).map((b) => this._block(b, day, now)).join("") || (dog || people.length ? "" : `<div class="none">${none}</div>`)}</div>`;
+  }
+  _personRow(i) {
+    return `<button class="r dogday person" data-a="item" data-k="${i.id}"><time class="w">hele dag</time><div class="ic">${ICON[i.person.kind] || ICON.birthday}</div><div class="x"><div class="n">${esc(personText(i))}</div></div></button>`;
   }
   /** Daycare takes the whole day, so it comes first. Tapping opens the month, also on a day without daycare. */
   _dogRow(dog, day) {
@@ -693,7 +703,7 @@ class AgendaCard extends HTMLElement {
       if (nice(i.url)) links = `<a href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">Link openen</a>`;
     }
     const err = this._error ? `<p class="msg err" role="alert">${esc(this._error)}</p>` : "";
-    return `${this._head(names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.title)}</h3><p class="m">${[when(i), begins(i)].filter(Boolean).join(" · ")} · ${this._color(i.calendar) ? `<span class="dot" style="background:${this._color(i.calendar)}"></span>` : ""}${esc(i.calendar)}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
+    return `${this._head(i.person ? (i.person.kind === "birthday" ? "Verjaardag" : "Mijlpaal") : names[i.type])}<div class="pad"><h3>${esc(t?.to ? `Naar ${t.to}` : i.person ? personText(i) : i.title)}</h3><p class="m">${[when(i), begins(i)].filter(Boolean).join(" · ")}${i.calendar ? " · " : ""}${this._color(i.calendar) ? `<span class="dot" style="background:${this._color(i.calendar)}"></span>` : ""}${esc(i.calendar || "")}</p>${body}${this._step === "delete" ? this._sure(i) : this._buttons(i, links)}${err}</div>`;
   }
   _buttons(i, links) {
     const live = this._data.live;
